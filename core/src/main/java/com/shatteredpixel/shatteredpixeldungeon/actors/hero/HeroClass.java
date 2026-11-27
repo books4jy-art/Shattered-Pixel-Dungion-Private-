@@ -70,6 +70,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRage;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfPrismaticLight;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Cudgel;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
@@ -131,6 +132,9 @@ public enum HeroClass {
 		//...and 10 scrolls each of identify and magic mapping
 		new ScrollOfIdentify().quantity(10).identify().collect();
 		new ScrollOfMagicMapping().quantity(10).identify().collect();
+
+		//...and an identified wand of prismatic light
+		new WandOfPrismaticLight().identify().collect();
 
 		switch (this) {
 			case WARRIOR:

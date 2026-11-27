@@ -230,9 +230,14 @@ public class Dungeon {
 		}
 	}
 	
+	//whether this run has been given its wand of prismatic light. Runs started before the wand was
+	// added to the starting kit don't have this set, and are given the wand when next loaded.
+	public static boolean prismaticWandGiven;
+
 	public static void init() {
 
 		initialVersion = version = Game.versionCode;
+		prismaticWandGiven = true;
 		challenges = SPDSettings.challenges();
 		mobsToChampion = 1;
 
@@ -620,6 +625,7 @@ public class Dungeon {
 	private static final String CHAPTERS	= "chapters";
 	private static final String QUESTS		= "quests";
 	private static final String BADGES		= "badges";
+	private static final String PRISMATIC_WAND_GIVEN = "prismatic_wand_given";
 	
 	public static void saveGame( int save ) {
 		try {
@@ -634,6 +640,7 @@ public class Dungeon {
 			bundle.put( LAST_PLAYED, lastPlayed = Game.realTime);
 			bundle.put( CHALLENGES, challenges );
 			bundle.put( MOBS_TO_CHAMPION, mobsToChampion );
+			bundle.put( PRISMATIC_WAND_GIVEN, prismaticWandGiven );
 			bundle.put( HERO, hero );
 			bundle.put( DEPTH, depth );
 			bundle.put( BRANCH, branch );
@@ -741,6 +748,7 @@ public class Dungeon {
 
 		Dungeon.challenges = bundle.getInt( CHALLENGES );
 		Dungeon.mobsToChampion = bundle.getFloat( MOBS_TO_CHAMPION );
+		Dungeon.prismaticWandGiven = bundle.getBoolean( PRISMATIC_WAND_GIVEN );
 		
 		Dungeon.level = null;
 		Dungeon.depth = -1;

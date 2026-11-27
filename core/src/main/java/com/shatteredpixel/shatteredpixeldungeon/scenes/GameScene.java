@@ -64,6 +64,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.InventoryScroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.DimensionalSundial;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfPrismaticLight;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
@@ -778,6 +779,22 @@ public class GameScene extends PixelScene {
 
 		if (!invVisible) toggleInvPane();
 		fadeIn();
+
+		//runs started before the wand of prismatic light was added to the starting kit get one now
+		if (!Dungeon.prismaticWandGiven && Dungeon.hero.isAlive()) {
+			Dungeon.prismaticWandGiven = true;
+			Item wand = new WandOfPrismaticLight().identify();
+			if (!wand.collect()) {
+				Dungeon.level.drop(wand, Dungeon.hero.pos);
+			}
+			GLog.p(Messages.capitalize(Messages.get(Hero.class, "you_now_have", wand.name())));
+			//save right away, so the wand isn't given again if the game closes before the next save
+			try {
+				Dungeon.saveAll();
+			} catch (IOException e) {
+				ShatteredPixelDungeon.reportException(e);
+			}
+		}
 
 		//on web, keep a copy of the game from the start of each floor, in case the save is damaged later
 		if (Dungeon.hero.isAlive()) {
