@@ -1,0 +1,157 @@
+diff --git a/android/build.gradle b/android/build.gradle
+index 02bf6f5..2fc7d7f 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -23,6 +23,15 @@ android {
+         targetSdkVersion appAndroidTargetSDK
+     }
+ 
++    signingConfigs {
++        release {
++            storeFile file(System.getenv('SPD_KEYSTORE') ?: 'custom.keystore')
++            storePassword System.getenv('SPD_KEYSTORE_PASS')
++            keyAlias 'spdcustom'
++            keyPassword System.getenv('SPD_KEYSTORE_PASS')
++        }
++    }
++
+     buildTypes {
+         debug {
+             applicationIdSuffix ".indev"
+@@ -33,6 +42,7 @@ android {
+             }
+         }
+         release {
++            signingConfig signingConfigs.release
+ 
+             //These lines enable R8, which is a code shrinker/optimizer/obfuscator.
+             //This makes release APKs smaller and more efficient, but also makes debugging trickier
+@@ -43,8 +53,9 @@ android {
+             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+ 
+             dependencies {
+-                releaseImplementation project(':services:updates:githubUpdates')
+-                releaseImplementation project(':services:news:shatteredNews')
++                //no update checks or news feed: they would point at the official game
++                releaseImplementation project(':services:updates:debugUpdates')
++                releaseImplementation project(':services:news:debugNews')
+             }
+         }
+     }
+diff --git a/build.gradle b/build.gradle
+index 70d287f..b89d5a9 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -11,8 +11,8 @@ buildscript {
+ allprojects {
+ 
+     ext {
+-        appName = 'Shattered Pixel Dungeon'
+-        appPackageName = 'com.shatteredpixel.shatteredpixeldungeon'
++        appName = 'Shattered PD Custom'
++        appPackageName = 'com.shatteredpixel.shatteredpixeldungeon.custom'
+ 
+         //Full releases gets +2 on version code, needed for an F-Droid quirk
+         appVersionCode = 922
+diff --git a/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/hero/HeroClass.java b/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/hero/HeroClass.java
+index 88d20ef..3cb437f 100644
+--- a/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/hero/HeroClass.java
++++ b/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/hero/HeroClass.java
+@@ -52,6 +52,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
+ import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
+ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
+ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
++import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
+ import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
+ import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+@@ -60,6 +61,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlam
+ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfMindVision;
+ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity;
+ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
++import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
+ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfLullaby;
+ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping;
+@@ -68,6 +70,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRage;
+ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
+ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
+ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
++import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfPrismaticLight;
+ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
+ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Cudgel;
+ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
+@@ -80,7 +83,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingSp
+ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone;
+ import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+-import com.watabou.utils.DeviceCompat;
+ 
+ public enum HeroClass {
+ 
+@@ -116,6 +118,24 @@ public enum HeroClass {
+ 
+ 		new ScrollOfIdentify().identify();
+ 
++		//every hero starts with an identified +4 ring of wealth
++		new RingOfWealth().upgrade(4).identify().collect();
++
++		//...a fully charged +9 skeleton key
++		SkeletonKey key = new SkeletonKey();
++		key.upgrade(9);
++		for (int c = 0; c < 10; c++){
++			key.charge(hero, 7.6f); //gives one charge per call, until full
++		}
++		key.identify().collect();
++
++		//...and 10 scrolls each of identify and magic mapping
++		new ScrollOfIdentify().quantity(10).identify().collect();
++		new ScrollOfMagicMapping().quantity(10).identify().collect();
++
++		//...and an identified wand of prismatic light (+2 for the mage)
++		new WandOfPrismaticLight().upgrade(this == MAGE ? 2 : 0).identify().collect();
++
+ 		switch (this) {
+ 			case WARRIOR:
+ 				initWarrior( hero );
+@@ -328,23 +348,8 @@ public enum HeroClass {
+ 	}
+ 	
+ 	public boolean isUnlocked(){
+-		//always unlock on debug builds
+-		if (DeviceCompat.isDebug()) return true;
+-
+-		switch (this){
+-			case WARRIOR: default:
+-				return true;
+-			case MAGE:
+-				return Badges.isUnlocked(Badges.Badge.UNLOCK_MAGE);
+-			case ROGUE:
+-				return Badges.isUnlocked(Badges.Badge.UNLOCK_ROGUE);
+-			case HUNTRESS:
+-				return Badges.isUnlocked(Badges.Badge.UNLOCK_HUNTRESS);
+-			case DUELIST:
+-				return Badges.isUnlocked(Badges.Badge.UNLOCK_DUELIST);
+-			case CLERIC:
+-				return Badges.isUnlocked(Badges.Badge.UNLOCK_CLERIC);
+-		}
++		//all heroes are available from the start in this version
++		return true;
+ 	}
+ 	
+ 	public String unlockMsg() {
+diff --git a/settings.gradle b/settings.gradle
+index 579157a..d3bbc8f 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -4,8 +4,8 @@ include ':core'
+ 
+ //platform modules
+ include ':android'
+-include ':ios'
+-include ':desktop'
++//include ':ios'
++//include ':desktop'
+ 
+ //service modules
+ include ':services'
