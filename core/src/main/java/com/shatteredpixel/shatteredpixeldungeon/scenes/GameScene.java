@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Ghoul;
@@ -780,14 +781,32 @@ public class GameScene extends PixelScene {
 		if (!invVisible) toggleInvPane();
 		fadeIn();
 
-		//runs started before the wand of prismatic light was added to the starting kit get one now
+		//runs started before the wand of prismatic light was added to the starting kit get one now,
+		// and mage runs that got a +0 wand before it was made +2 for the mage have it upgraded
+		boolean kitChanged = false;
+		if (!Dungeon.mageWandUpgraded && Dungeon.prismaticWandGiven && Dungeon.hero.isAlive()) {
+			Dungeon.mageWandUpgraded = true;
+			if (Dungeon.hero.heroClass == HeroClass.MAGE) {
+				WandOfPrismaticLight wand = Dungeon.hero.belongings.getItem(WandOfPrismaticLight.class);
+				if (wand != null && wand.trueLevel() < 2) {
+					wand.upgrade(2 - wand.trueLevel());
+					GLog.p("Your wand of prismatic light was upgraded to +2.");
+				}
+			}
+			kitChanged = true;
+		}
 		if (!Dungeon.prismaticWandGiven && Dungeon.hero.isAlive()) {
 			Dungeon.prismaticWandGiven = true;
-			Item wand = new WandOfPrismaticLight().identify();
+			Dungeon.mageWandUpgraded = true;
+			Item wand = new WandOfPrismaticLight()
+					.upgrade(Dungeon.hero.heroClass == HeroClass.MAGE ? 2 : 0).identify();
 			if (!wand.collect()) {
 				Dungeon.level.drop(wand, Dungeon.hero.pos);
 			}
 			GLog.p(Messages.capitalize(Messages.get(Hero.class, "you_now_have", wand.name())));
+			kitChanged = true;
+		}
+		if (kitChanged) {
 			//save right away, so the wand isn't given again if the game closes before the next save
 			try {
 				Dungeon.saveAll();
@@ -886,6 +905,8 @@ public class GameScene extends PixelScene {
 	private float notifyDelay = 1/60f;
 
 	private boolean webTurnSaved = true;
+	private float webReadyTime = 0;
+	private float webUnsavedTime = 0;
 
 	public static boolean updateItemDisplays = false;
 
@@ -930,12 +951,22 @@ public class GameScene extends PixelScene {
 			}
 
 			//browser tabs can be closed or refreshed at any moment, and saves made while the page is
-			// unloading may not finish writing, so we also save whenever the hero finishes acting
+			// unloading may not finish writing, so we also save while playing: once the hero has been
+			// waiting for input for a moment, or every few seconds while they keep acting.
+			// Saving after every single step made walking stutter on slower devices.
+			if (!webTurnSaved) {
+				webUnsavedTime += Game.elapsed;
+			}
 			if (!Dungeon.hero.ready) {
 				webTurnSaved = false;
+				webReadyTime = 0;
 			} else if (!webTurnSaved && Dungeon.hero.isAlive()) {
-				webTurnSaved = true;
-				onPause();
+				webReadyTime += Game.elapsed;
+				if (webReadyTime >= 0.4f || webUnsavedTime >= 5f) {
+					webTurnSaved = true;
+					webUnsavedTime = 0;
+					onPause();
+				}
 			}
 		} else if (!Actor.processing() && Dungeon.hero.isAlive()) {
 			if (actorThread == null || !actorThread.isAlive()) {

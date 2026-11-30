@@ -133,8 +133,8 @@ public enum HeroClass {
 		new ScrollOfIdentify().quantity(10).identify().collect();
 		new ScrollOfMagicMapping().quantity(10).identify().collect();
 
-		//...and an identified wand of prismatic light
-		new WandOfPrismaticLight().identify().collect();
+		//...and an identified wand of prismatic light (+2 for the mage)
+		new WandOfPrismaticLight().upgrade(this == MAGE ? 2 : 0).identify().collect();
 
 		switch (this) {
 			case WARRIOR:

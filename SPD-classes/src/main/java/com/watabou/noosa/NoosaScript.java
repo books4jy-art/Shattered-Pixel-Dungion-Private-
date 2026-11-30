@@ -70,6 +70,9 @@ public class NoosaScript extends Script {
 		
 		aXY.enable();
 		aUV.enable();
+
+		//attribute locations can differ between programs
+		streamAttribsSet = false;
 		
 	}
 
@@ -113,6 +116,15 @@ public class NoosaScript extends Script {
 
 	public void drawQuad( Vertexbuffer buffer ) {
 
+		//on web, sending one quad's vertices through the stream buffer takes one WebGL call,
+		// while binding the quad's own buffer and pointing the attributes at it takes four
+		if (DeviceCompat.isWeb()){
+			streamVertices( buffer.vertices(), 16 );
+			Gdx.gl20.glDrawElements( Gdx.gl20.GL_TRIANGLES, Quad.SIZE, Gdx.gl20.GL_UNSIGNED_SHORT, 0 );
+			return;
+		}
+
+		streamAttribsSet = false;
 		buffer.updateGLData();
 
 		buffer.bind();
@@ -152,6 +164,14 @@ public class NoosaScript extends Script {
 			return;
 		}
 
+		//likewise for small sets (text, window frames), large ones like tilemaps keep their own buffer
+		if (DeviceCompat.isWeb() && offset + length <= STREAM_SET_MAX){
+			streamVertices( buffer.vertices(), 16 * (offset + length) );
+			Gdx.gl20.glDrawElements( Gdx.gl20.GL_TRIANGLES, Quad.SIZE * length, Gdx.gl20.GL_UNSIGNED_SHORT, Quad.SIZE * Short.SIZE/8 * offset );
+			return;
+		}
+
+		streamAttribsSet = false;
 		buffer.updateGLData();
 
 		buffer.bind();
@@ -165,20 +185,29 @@ public class NoosaScript extends Script {
 	}
 	
 	//WebGL does not support client-side vertex arrays, so on web vertex/index data held in
-	// client memory is uploaded to these shared buffers before each draw instead
+	// client memory is uploaded to these shared buffers before each draw instead.
+	// The vertex buffer stays bound with the attributes pointing at it between draws, as rebinding
+	// for every sprite made up most of the WebGL calls in a frame.
 	private static int streamVertexBuffer = -1;
 	private static int streamIndexBuffer = -1;
+	private static boolean streamAttribsSet = false;
+	private static int streamBindCount = -1;
+	private static final int STREAM_SET_MAX = 64;
 
 	private void streamVertices( FloatBuffer vertices, int floats ){
 		if (streamVertexBuffer == -1){
 			streamVertexBuffer = Gdx.gl.glGenBuffer();
+			streamAttribsSet = false;
 		}
 		((Buffer)vertices).position( 0 );
-		Gdx.gl.glBindBuffer( Gdx.gl.GL_ARRAY_BUFFER, streamVertexBuffer );
+		if (!streamAttribsSet || streamBindCount != Vertexbuffer.bindCount) {
+			Gdx.gl.glBindBuffer( Gdx.gl.GL_ARRAY_BUFFER, streamVertexBuffer );
+			aXY.vertexBuffer( 2, 4, 0 );
+			aUV.vertexBuffer( 2, 4, 2 );
+			streamAttribsSet = true;
+			streamBindCount = Vertexbuffer.bindCount;
+		}
 		Gdx.gl.glBufferData( Gdx.gl.GL_ARRAY_BUFFER, floats * 4, vertices, Gdx.gl.GL_STREAM_DRAW );
-		aXY.vertexBuffer( 2, 4, 0 );
-		aUV.vertexBuffer( 2, 4, 2 );
-		Gdx.gl.glBindBuffer( Gdx.gl.GL_ARRAY_BUFFER, 0 );
 	}
 
 	private void streamIndices( ShortBuffer indices, int count ){

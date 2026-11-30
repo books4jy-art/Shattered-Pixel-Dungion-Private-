@@ -233,11 +233,15 @@ public class Dungeon {
 	//whether this run has been given its wand of prismatic light. Runs started before the wand was
 	// added to the starting kit don't have this set, and are given the wand when next loaded.
 	public static boolean prismaticWandGiven;
+	//whether the mage's wand of prismatic light has been raised to +2. Mage runs that got a +0 wand
+	// before this was added are upgraded when loaded.
+	public static boolean mageWandUpgraded;
 
 	public static void init() {
 
 		initialVersion = version = Game.versionCode;
 		prismaticWandGiven = true;
+		mageWandUpgraded = true;
 		challenges = SPDSettings.challenges();
 		mobsToChampion = 1;
 
@@ -626,6 +630,7 @@ public class Dungeon {
 	private static final String QUESTS		= "quests";
 	private static final String BADGES		= "badges";
 	private static final String PRISMATIC_WAND_GIVEN = "prismatic_wand_given";
+	private static final String MAGE_WAND_UPGRADED = "mage_wand_upgraded";
 	
 	public static void saveGame( int save ) {
 		try {
@@ -641,6 +646,7 @@ public class Dungeon {
 			bundle.put( CHALLENGES, challenges );
 			bundle.put( MOBS_TO_CHAMPION, mobsToChampion );
 			bundle.put( PRISMATIC_WAND_GIVEN, prismaticWandGiven );
+			bundle.put( MAGE_WAND_UPGRADED, mageWandUpgraded );
 			bundle.put( HERO, hero );
 			bundle.put( DEPTH, depth );
 			bundle.put( BRANCH, branch );
@@ -749,6 +755,7 @@ public class Dungeon {
 		Dungeon.challenges = bundle.getInt( CHALLENGES );
 		Dungeon.mobsToChampion = bundle.getFloat( MOBS_TO_CHAMPION );
 		Dungeon.prismaticWandGiven = bundle.getBoolean( PRISMATIC_WAND_GIVEN );
+		Dungeon.mageWandUpgraded = bundle.getBoolean( MAGE_WAND_UPGRADED );
 		
 		Dungeon.level = null;
 		Dungeon.depth = -1;

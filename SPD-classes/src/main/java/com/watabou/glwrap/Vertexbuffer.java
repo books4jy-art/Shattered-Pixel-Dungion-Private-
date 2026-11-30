@@ -48,6 +48,11 @@ public class Vertexbuffer {
 		}
 	}
 
+	//the vertex data in client memory, as last given to this buffer
+	public FloatBuffer vertices(){
+		return vertices;
+	}
+
 	//For flagging the buffer for a full update without changing anything
 	public void updateVertices(){
 		updateVertices(vertices);
@@ -93,7 +98,11 @@ public class Vertexbuffer {
 		updateStart = updateEnd = -1;
 	}
 
+	//counts array buffer binds, so code that keeps its own buffer bound can tell when to rebind it
+	public static int bindCount = 0;
+
 	public void bind(){
+		bindCount++;
 		Gdx.gl.glBindBuffer(Gdx.gl.GL_ARRAY_BUFFER, id);
 	}
 

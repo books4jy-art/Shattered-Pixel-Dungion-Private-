@@ -43,15 +43,26 @@ public class Uniform {
 		Gdx.gl.glDisableVertexAttribArray(location);
 	}
 	
+	//last values sent, uniforms keep their value in the program so repeats can be skipped
+	private boolean set4f = false;
+	private float c1, c2, c3, c4;
+
 	public void value1f(float value) {
+		set4f = false;
 		Gdx.gl.glUniform1f(location, value);
 	}
 	
 	public void value2f(float v1, float v2) {
+		set4f = false;
 		Gdx.gl.glUniform2f(location, v1, v2);
 	}
 	
 	public void value4f(float v1, float v2, float v3, float v4) {
+		if (set4f && v1 == c1 && v2 == c2 && v3 == c3 && v4 == c4){
+			return;
+		}
+		set4f = true;
+		c1 = v1; c2 = v2; c3 = v3; c4 = v4;
 		Gdx.gl.glUniform4f(location, v1, v2, v3, v4);
 	}
 	

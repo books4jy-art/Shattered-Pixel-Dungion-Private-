@@ -35,8 +35,10 @@ public class Script extends Program {
 	private static Script curScript = null;
 	private static Class<? extends Script> curScriptClass = null;
 	
+	//scripts are only ever used from the rendering thread, so this does not need to be synchronized.
+	// (On web, synchronized blocks are emulated and were a large per-draw cost.)
 	@SuppressWarnings("unchecked")
-	public synchronized static<T extends Script> T use( Class<T> c ) {
+	public static<T extends Script> T use( Class<T> c ) {
 
 		if (c != curScriptClass) {
 			
@@ -55,12 +57,12 @@ public class Script extends Program {
 		return (T)curScript;
 	}
 
-	public synchronized static void unuse(){
+	public static void unuse(){
 		curScript = null;
 		curScriptClass = null;
 	}
 	
-	public synchronized static void reset() {
+	public static void reset() {
 		for (Script script:all.values()) {
 			script.delete();
 		}
