@@ -54,18 +54,20 @@ index 70d287f..b89d5a9 100644
          //Full releases gets +2 on version code, needed for an F-Droid quirk
          appVersionCode = 922
 diff --git a/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/hero/HeroClass.java b/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/hero/HeroClass.java
-index 88d20ef..3cb437f 100644
+index 88d20ef..383f20f 100644
 --- a/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/hero/HeroClass.java
 +++ b/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/hero/HeroClass.java
-@@ -52,6 +52,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
+@@ -52,6 +52,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
  import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
  import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
  import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 +import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
++import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
++import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
  import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
  import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
  import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
-@@ -60,6 +61,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlam
+@@ -60,6 +63,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlam
  import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfMindVision;
  import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity;
  import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
@@ -73,15 +75,17 @@ index 88d20ef..3cb437f 100644
  import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
  import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfLullaby;
  import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping;
-@@ -68,6 +70,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRage;
+@@ -67,7 +71,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMirrorImag
+ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRage;
  import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
  import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
++import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MimicTooth;
  import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 +import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfPrismaticLight;
  import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
  import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Cudgel;
  import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
-@@ -80,7 +83,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingSp
+@@ -80,7 +86,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingSp
  import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone;
  import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
  import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -89,7 +93,18 @@ index 88d20ef..3cb437f 100644
  
  public enum HeroClass {
  
-@@ -116,6 +118,24 @@ public enum HeroClass {
+@@ -111,11 +116,38 @@ public enum HeroClass {
+ 		new VelvetPouch().collect();
+ 		Dungeon.LimitedDrops.VELVET_POUCH.drop();
+ 
++		//every hero also starts with a potion bandolier and a scroll holder
++		new PotionBandolier().collect();
++		Dungeon.LimitedDrops.POTION_BANDOLIER.drop();
++		new ScrollHolder().collect();
++		Dungeon.LimitedDrops.SCROLL_HOLDER.drop();
++
+ 		Waterskin waterskin = new Waterskin();
+ 		waterskin.collect();
  
  		new ScrollOfIdentify().identify();
  
@@ -111,10 +126,13 @@ index 88d20ef..3cb437f 100644
 +		//...and an identified wand of prismatic light (+2 for the mage)
 +		new WandOfPrismaticLight().upgrade(this == MAGE ? 2 : 0).identify().collect();
 +
++		//...and an identified +3 mimic tooth
++		new MimicTooth().upgrade(3).identify().collect();
++
  		switch (this) {
  			case WARRIOR:
  				initWarrior( hero );
-@@ -328,23 +348,8 @@ public enum HeroClass {
+@@ -328,23 +360,8 @@ public enum HeroClass {
  	}
  	
  	public boolean isUnlocked(){
