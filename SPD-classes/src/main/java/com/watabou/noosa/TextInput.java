@@ -41,6 +41,7 @@ import com.watabou.glwrap.Blending;
 import com.watabou.glwrap.Quad;
 import com.watabou.glwrap.Texture;
 import com.watabou.noosa.ui.Component;
+import com.watabou.utils.Callback;
 import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.FileUtils;
 import com.watabou.utils.Point;
@@ -117,6 +118,7 @@ public class TextInput extends Component {
 		textField.addListener(new ChangeListener() {
 			@Override
 			public void changed(ChangeEvent event, Actor actor) {
+				if (destroyed) return;
 				BitmapFont f = Game.platform.getFont(size, textField.getText(), false, false);
 				TextField.TextFieldStyle style = textField.getStyle();
 				if (f != style.font){
@@ -131,7 +133,14 @@ public class TextInput extends Component {
 			textField.setTextFieldListener(new TextField.TextFieldListener(){
 				public void keyTyped (TextField textField, char c){
 					if (c == '\r' || c == '\n'){
-						enterPressed();
+						//run it once this key press is fully handled: enter can close the window this
+						// input is in, and the text field still uses its parts after this returns
+						Game.runOnRenderThread(new Callback() {
+							@Override
+							public void call() {
+								if (!destroyed) enterPressed();
+							}
+						});
 					}
 				}
 
@@ -251,11 +260,16 @@ public class TextInput extends Component {
 		Blending.useDefault();
 	}
 
+	private boolean destroyed = false;
+
 	@Override
 	public synchronized void destroy() {
+		destroyed = true;
 		super.destroy();
 		if (stage != null) {
-			stage.dispose();
+			//the web backend can't free the stage's sprite batch buffers (it crashes), so on web the
+			// stage is left for the garbage collector; it holds no textures of its own
+			if (!DeviceCompat.isWeb()) stage.dispose();
 			skin.dispose();
 			Game.inputHandler.removeInputProcessor(stage);
 			Game.platform.setOnscreenKeyboardVisible(false, false);

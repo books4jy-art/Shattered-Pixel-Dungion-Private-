@@ -39,6 +39,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.godmode.GodMode;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Ghoul;
@@ -779,6 +780,9 @@ public class GameScene extends PixelScene {
 		}
 
 		if (!invVisible) toggleInvPane();
+
+		//SPD God Mode (only on the God Mode site): the MOD button, under the hero's status pane
+		GodMode.attach(this, SPDSettings.interfaceSize() > 0 ? 2 : status.bottom() + 4);
 		fadeIn();
 
 		//runs started before the wand of prismatic light was added to the starting kit get one now,
@@ -918,6 +922,8 @@ public class GameScene extends PixelScene {
 	@Override
 	public synchronized void update() {
 		lastOffset = null;
+
+		GodMode.update();
 
 		if (updateItemDisplays){
 			updateItemDisplays = false;

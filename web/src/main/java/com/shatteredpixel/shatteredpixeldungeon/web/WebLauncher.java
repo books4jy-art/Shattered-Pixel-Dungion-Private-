@@ -55,6 +55,9 @@ public class WebLauncher {
 		//libGDX local files are persisted to IndexedDB by the web backend
 		FileUtils.setDefaultFileProperties( Files.FileType.Local, "" );
 
+		//the God Mode site turns on the SPD God Mode menu
+		com.shatteredpixel.shatteredpixeldungeon.godmode.GodMode.enabled = com.shatteredpixel.browser.GodModeFlag.enabled();
+
 		new SPDWebApplication(new ShatteredPixelDungeon(new WebPlatformSupport()), config);
 	}
 }
