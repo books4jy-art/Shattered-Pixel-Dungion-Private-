@@ -71,7 +71,7 @@ public class LauncherActivity extends Activity {
 		col.setPadding(dp(20), dp(24), dp(20), dp(24));
 		scroll.addView(col);
 
-		TextView title = text("SPD Canvas", 30, ACCENT);
+		TextView title = text("SPD God Mode", 30, ACCENT);
 		title.setTypeface(Typeface.DEFAULT_BOLD);
 		col.addView(title);
 		col.addView(text("Runs your installed Shattered Pixel Dungeon with a mod menu on top. The game app itself is not changed.", 15, TEXT));

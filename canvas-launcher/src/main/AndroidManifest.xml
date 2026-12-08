@@ -19,7 +19,7 @@
 	<application
 		android:name="com.spdcanvas.CanvasApp"
 		android:appComponentFactory="com.spdcanvas.CanvasComponentFactory"
-		android:label="SPD Canvas"
+		android:label="SPD God Mode"
 		android:icon="@drawable/ic_launcher"
 		android:theme="@android:style/Theme.DeviceDefault"
 		android:isGame="true"

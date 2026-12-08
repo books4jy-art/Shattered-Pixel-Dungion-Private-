@@ -93,8 +93,11 @@ public final class GameApi {
 
 	public static class Entry {
 		public final Class<?> cls;
-		public final String name;
 		public final String category;
+		public String name;
+		//sprite in sprites/items.png: index, and its rectangle as fractions of the sheet
+		public int image = -1;
+		public float left, top, right, bottom;
 
 		Entry(Class<?> cls, String category) {
 			this.cls = cls;
@@ -155,7 +158,44 @@ public final class GameApi {
 				//not in this version of the game
 			}
 		}
+		//each item's in-game name and sprite, read from a fresh copy of it
+		Object film = null;
+		try {
+			film = Refl.sget(P + "sprites.ItemSpriteSheet", "film");
+		} catch (Exception ignored) {
+		}
+		for (Entry e : out) {
+			Object item;
+			try {
+				item = e.cls.getDeclaredConstructor().newInstance();
+				e.image = Refl.getInt(item, "image");
+			} catch (Throwable t) {
+				continue; //keeps the class-based name and a blank slot
+			}
+			try {
+				if (film != null) {
+					Object r = Refl.call(film, "get", (Object) e.image);
+					if (r != null) {
+						e.left = ((Number) Refl.get(r, "left")).floatValue();
+						e.top = ((Number) Refl.get(r, "top")).floatValue();
+						e.right = ((Number) Refl.get(r, "right")).floatValue();
+						e.bottom = ((Number) Refl.get(r, "bottom")).floatValue();
+					}
+				}
+			} catch (Throwable ignored) {
+				//the menu falls back to the sprite's whole 16x16 cell
+			}
+			try {
+				Object name = Refl.call(item, "name");
+				if (name != null && !String.valueOf(name).isEmpty()) e.name = capitalize(String.valueOf(name));
+			} catch (Throwable ignored) {
+			}
+		}
 		return out;
+	}
+
+	static String capitalize(String s) {
+		return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
 	}
 
 	private static void add(List<Entry> out, LinkedHashSet<Class<?>> seen, Class<?> itemCls, Class<?> c, String cat) {
@@ -169,7 +209,7 @@ public final class GameApi {
 		if (upgrades > 0 && (Boolean) Refl.call(item, "isUpgradable")) Refl.call(item, "upgrade", upgrades);
 		if (amount > 1 && (Boolean) Refl.get(item, "stackable")) Refl.call(item, "quantity", amount);
 		Refl.call(item, "identify");
-		String name = String.valueOf(Refl.call(item, "name"));
+		String name = capitalize(String.valueOf(Refl.call(item, "name")));
 		if ((Boolean) Refl.call(item, "collect")) {
 			return "Added: " + name;
 		}
@@ -190,43 +230,55 @@ public final class GameApi {
 		return "Healed to full.";
 	}
 
-	/** Keeps the hero invulnerable and at full health while god mode is on. */
-	public static String godTick(boolean on) throws Exception {
+	/** "No damage": the game's own invulnerability, kept on for as long as the toggle is. */
+	public static String noDamageTick(boolean on) throws Exception {
 		Object hero = hero();
 		Class<?> inv = Refl.cls(P + "actors.buffs.Invulnerability");
 		Object buff = Refl.call(hero, "buff", inv);
 		if (on) {
-			Refl.set(hero, "HP", Refl.getInt(hero, "HT"));
 			if (buff == null) Refl.scall(P + "actors.buffs.Buff", "affect", hero, inv, 1000000f);
 		} else if (buff != null && ((Number) Refl.call(buff, "cooldown")).floatValue() > 1000f) {
-			//only remove god mode's own long invulnerability, not a short one from the game (an ankh)
+			//only removes this toggle's long invulnerability, not a short one from the game (an ankh)
 			Refl.call(buff, "detach");
 		}
 		return null;
 	}
 
+	/** "Infinite health": health is put back to full a few times a second. */
+	public static String infiniteHealthTick() throws Exception {
+		Object hero = hero();
+		int ht = Refl.getInt(hero, "HT");
+		if (Refl.getInt(hero, "HP") < ht) Refl.set(hero, "HP", ht);
+		return null;
+	}
+
 	public static String addGold(int amount) throws Exception {
 		hero();
-		Refl.sset(DUNGEON, "gold", ((Number) Refl.sget(DUNGEON, "gold")).intValue() + amount);
-		return "+" + amount + " gold.";
+		int now = (int) Math.max(0, Math.min(Integer.MAX_VALUE, (long) ((Number) Refl.sget(DUNGEON, "gold")).intValue() + amount));
+		Refl.sset(DUNGEON, "gold", now);
+		return "Gold: " + now + ".";
 	}
 
 	public static String addEnergy(int amount) throws Exception {
 		hero();
-		Refl.sset(DUNGEON, "energy", ((Number) Refl.sget(DUNGEON, "energy")).intValue() + amount);
-		return "+" + amount + " alchemy energy.";
+		int now = (int) Math.max(0, Math.min(Integer.MAX_VALUE, (long) ((Number) Refl.sget(DUNGEON, "energy")).intValue() + amount));
+		Refl.sset(DUNGEON, "energy", now);
+		return "Alchemy energy: " + now + ".";
 	}
 
-	public static String levelUp() throws Exception {
+	public static String levelUp(int levels) throws Exception {
 		Object hero = hero();
-		int need = (Integer) Refl.call(hero, "maxExp") - Refl.getInt(hero, "exp");
-		Refl.call(hero, "earnExp", Math.max(1, need), hero.getClass());
-		return "Level up! Now level " + Refl.getInt(hero, "lvl") + ".";
+		levels = Math.max(1, Math.min(levels, 100));
+		for (int i = 0; i < levels; i++) {
+			int need = (Integer) Refl.call(hero, "maxExp") - Refl.getInt(hero, "exp");
+			Refl.call(hero, "earnExp", Math.max(1, need), hero.getClass());
+		}
+		return "Now level " + Refl.getInt(hero, "lvl") + ".";
 	}
 
-	public static String addStrength() throws Exception {
+	public static String addStrength(int amount) throws Exception {
 		Object hero = hero();
-		Refl.set(hero, "STR", Refl.getInt(hero, "STR") + 1);
+		Refl.set(hero, "STR", Math.max(1, Refl.getInt(hero, "STR") + amount));
 		return "Strength is now " + Refl.getInt(hero, "STR") + ".";
 	}
 
