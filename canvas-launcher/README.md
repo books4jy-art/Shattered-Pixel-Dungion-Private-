@@ -6,8 +6,8 @@ style of the Canvas mod loader for Sky.
 ![The mod menu over the game: the Items and Cheats tabs](docs/preview.png)
 
 *Preview of the menu on a 1080×2340 phone, made with the game's own art at the same sizes the app
-uses, drawn over a screenshot of the game. The menu is drawn at about 60% of the game's own pixel
-scale, so it leaves most of the screen to the game.*
+uses, drawn over a screenshot of the game. The MOD button is drawn at the game's own pixel scale,
+and the menu window at 80% of that size.*
 
 There are two ways to get it: a ready-made copy of the game with the menu built in (no root), or
 SPD God Mode as an **Xposed module**: with **LSPosed** (rooted phones) or **LSPatch** (no root) it
@@ -56,7 +56,7 @@ Shattered Pixel Dungeon v4.0.2.
 
 ### Keeping the official app: SPD God Mode module
 
-The module APK is [apk/SPD-God-Mode-1.5.apk](https://github.com/books4jy-art/SPD-God-Mode/blob/main/apk/SPD-God-Mode-1.5.apk). Installing it on its own
+The module APK is [apk/SPD-God-Mode-1.6.apk](https://github.com/books4jy-art/SPD-God-Mode/blob/main/apk/SPD-God-Mode-1.6.apk). Installing it on its own
 does **not** change the official app: Android doesn't let one app load into another, so it needs
 LSPosed or LSPatch to get inside the game. You also need Shattered Pixel Dungeon installed (Play
 Store, or https://github.com/00-evan/shattered-pixel-dungeon/releases) and Android 11 or newer for

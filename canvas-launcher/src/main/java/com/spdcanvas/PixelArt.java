@@ -29,13 +29,17 @@ public final class PixelArt {
 	public static final int GREY = 0xFFB4B4B4;
 	public static final int SLOT = 0x9953564D;   //InventorySlot.NORMAL
 
-	public final int s; //screen pixels per game pixel
+	public final int s; //screen pixels per game pixel, for the menu window
+	public final int game; //the game's own interface scale, for the MOD button
+	/** The menu window is drawn at this fraction of the size it has at the game's own scale. */
+	public static final float MENU_SIZE = 0.8f;
 	public final Typeface font;
 	private Bitmap chrome, icons, items;
 	private final SparseArray<Bitmap> sprites = new SparseArray<>();
 
 	PixelArt(Activity a) {
-		s = zoom(a);
+		game = gameZoom(a);
+		s = Math.max(2, Math.round(game * MENU_SIZE));
 		Typeface f = null;
 		try {
 			f = Typeface.createFromAsset(a.getAssets(), "fonts/pixel_font.ttf");
@@ -45,14 +49,6 @@ public final class PixelArt {
 		chrome = load(a, "interfaces/chrome.png");
 		icons = load(a, "interfaces/icons.png");
 		items = load(a, "sprites/items.png");
-	}
-
-	/**
-	 * The menu's pixel size: about 60% of the scale the game draws its own interface at (PixelScene),
-	 * in whole screen pixels, so it looks like the game but leaves most of the screen to it.
-	 */
-	private static int zoom(Activity a) {
-		return Math.max(2, Math.round(gameZoom(a) * 0.6f));
 	}
 
 	private static int gameZoom(Activity a) {
@@ -81,12 +77,16 @@ public final class PixelArt {
 
 	/** Game text: the pixel font at a game size (6 small, 7 normal, 9 titles), crisp. */
 	public void style(TextView t, int size, int color) {
+		style(t, size, color, s);
+	}
+
+	public void style(TextView t, int size, int color, int scale) {
 		t.setTypeface(font);
-		t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * s * 1.15f);
+		t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * scale * 1.15f);
 		t.setTextColor(color);
 		t.getPaint().setAntiAlias(false);
 		t.setIncludeFontPadding(false);
-		t.setLineSpacing(s, 1f);
+		t.setLineSpacing(scale, 1f);
 	}
 
 	// ---- chrome (Chrome.Type in the game) ----
@@ -94,6 +94,7 @@ public final class PixelArt {
 	public Drawable window()        { return nine(chrome, 0, 0, 20, 20, 6, 6, 6, 6); }
 	public Drawable toast()         { return nine(chrome, 20, 9, 9, 9, 4, 4, 4, 4); } //TOAST_TR
 	public Drawable redButton()     { return nine(chrome, 38, 0, 6, 6, 2, 2, 2, 2); }
+	public Drawable redButton(int scale) { return chrome == null ? redButton() : new NinePatch(chrome, 38, 0, 6, 6, 2, 2, 2, 2, scale); }
 	public Drawable greyButton()    { return nine(chrome, 38, 6, 6, 6, 2, 2, 2, 2); }
 	public Drawable tabSelected()   { return nine(chrome, 65, 22, 8, 13, 3, 7, 3, 5); }
 	public Drawable tabUnselected() { return nine(chrome, 75, 22, 8, 13, 3, 7, 3, 5); }

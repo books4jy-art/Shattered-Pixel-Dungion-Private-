@@ -101,15 +101,20 @@ public class ModMenu {
 		toastView.setGravity(Gravity.CENTER);
 		toastView.setVisibility(View.GONE);
 		FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-		tp.setMargins(px(8), 0, px(8), screenH / 6);
+		//just above the game's toolbar (about 30 of the game's pixels tall), below the menu window
+		tp.setMargins(px(8), 0, px(8), 30 * art.game);
 		layer.addView(toastView, tp);
 
-		fab = text("MOD", 6, PixelArt.WHITE);
+		//the MOD button keeps the game's own scale and its original place
+		int g = art.game;
+		fab = new TextView(activity);
+		fab.setText("MOD");
+		art.style(fab, 6, PixelArt.WHITE, g);
 		fab.setGravity(Gravity.CENTER);
-		fab.setBackground(art.redButton());
+		fab.setBackground(art.redButton(g));
 		fab.setPadding(0, 0, 0, 0);
-		FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(px(22), px(16), Gravity.TOP | Gravity.START);
-		fp.setMargins(px(2), screenH * 3 / 10, 0, 0);
+		FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(22 * g, 16 * g, Gravity.TOP | Gravity.START);
+		fp.setMargins(2 * g, 40 * g, 0, 0);
 		layer.addView(fab, fp);
 		fab.setOnTouchListener(new FabDrag());
 		fab.setOnClickListener(v -> toggleWindow());
@@ -187,9 +192,9 @@ public class ModMenu {
 					float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
 					if (Math.abs(dx) + Math.abs(dy) > px(3)) moved = true;
 					if (moved) {
-						v.setTranslationX(clamp(startX + dx, -px(2), layer.getWidth() - px(24)));
+						v.setTranslationX(clamp(startX + dx, -2 * art.game, layer.getWidth() - 24 * art.game));
 						int top = ((FrameLayout.LayoutParams) v.getLayoutParams()).topMargin;
-						v.setTranslationY(clamp(startY + dy, -top, layer.getHeight() - top - px(16)));
+						v.setTranslationY(clamp(startY + dy, -top, layer.getHeight() - top - 16 * art.game));
 					}
 					return true;
 				case MotionEvent.ACTION_UP:
@@ -210,8 +215,11 @@ public class ModMenu {
 		DisplayMetrics dm = activity.getResources().getDisplayMetrics();
 		int screenW = dm.widthPixels / s, screenH = dm.heightPixels / s;
 		boolean landscape = screenW > screenH;
-		wndW = Math.min(screenW - 8, landscape ? 200 : 132);
-		wndH = Math.min(screenH - 40, landscape ? 150 : 200);
+		//80% of the window's original size (150x260, or 220x170 in landscape, at the game's scale).
+		// The menu's pixel scale is rounded to whole pixels, so the size in its pixels is worked out from that
+		float k = PixelArt.MENU_SIZE * art.game / s;
+		wndW = Math.min(screenW - 8, Math.round((landscape ? 220 : 150) * k));
+		wndH = Math.min(screenH - 40, Math.round((landscape ? 170 : 260) * k));
 
 		wnd = new LinearLayout(activity);
 		wnd.setOrientation(LinearLayout.VERTICAL);
@@ -432,7 +440,7 @@ public class ModMenu {
 	// ---- Items: every item as a sprite, like the backpack ----
 
 	private LinearLayout itemGrid;
-	private static final int SLOT = 19; //a 16 pixel sprite with a small border, and a 1 pixel gap
+	private static final int SLOT = 21; //a 16 pixel sprite in a backpack-style slot, and a 1 pixel gap
 
 	private void itemsTab() {
 		EditText field = new EditText(activity);
