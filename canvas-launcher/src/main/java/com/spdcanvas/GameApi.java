@@ -36,8 +36,29 @@ public final class GameApi {
 		public Notice(String msg) { super(msg); }
 	}
 
-	/** Runs a job on the game's render thread, then hands its message (or error) to the UI thread. */
+	/**
+	 * The game is in the middle of a turn. The game runs turns on its own thread, and only changes
+	 * its state from elsewhere while the hero waits for input; the menu does the same.
+	 */
+	public static class Busy extends Notice {
+		public Busy() { super("The game is busy, try again in a moment."); }
+	}
+
+	/** Returned by info() when the game is busy: keep showing the last info. */
+	public static final String KEEP = "\u0000keep";
+
+	private static final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+
+	/**
+	 * Runs a job on the game's render thread, then hands its message (or error) to the UI thread.
+	 * A job that finds the game mid-turn is tried again shortly (for a few seconds) when someone is
+	 * waiting for its result, and skipped otherwise.
+	 */
 	public static void run(Activity a, Job job, Fn<String> done) {
+		run(a, job, done, 0);
+	}
+
+	private static void run(Activity a, Job job, Fn<String> done, int attempt) {
 		try {
 			Class<?> cb = Refl.cls("com.watabou.utils.Callback");
 			InvocationHandler h = (proxy, m, args) -> {
@@ -46,6 +67,12 @@ public final class GameApi {
 						String msg;
 						try {
 							msg = job.run();
+						} catch (Busy b) {
+							if (done != null && attempt < 40) {
+								ui.postDelayed(() -> run(a, job, done, attempt + 1), 100);
+								return null;
+							}
+							msg = done == null ? null : b.getMessage();
 						} catch (Throwable t) {
 							msg = describe(t);
 						}
@@ -82,6 +109,8 @@ public final class GameApi {
 		if (hero == null || scene == null || !Refl.cls(GAME_SCENE).isInstance(scene)) {
 			throw new Notice("Start or continue a game first.");
 		}
+		//only touch the game while the hero waits for input: then the game's turn thread is paused
+		if (!(Boolean) Refl.get(hero, "ready")) throw new Busy();
 		return hero;
 	}
 
@@ -391,6 +420,8 @@ public final class GameApi {
 		Object hero;
 		try {
 			hero = hero();
+		} catch (Busy b) {
+			return KEEP;
 		} catch (Notice n) {
 			return null;
 		}

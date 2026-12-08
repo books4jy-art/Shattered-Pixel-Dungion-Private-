@@ -89,7 +89,9 @@ public class ModMenu {
 		infoBox.setBackground(art.toast());
 		infoBox.setVisibility(View.GONE);
 		FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-		ip.setMargins(px(2), px(24), px(2), 0);
+		int screenH = activity.getResources().getDisplayMetrics().heightPixels;
+		//clear of the game's own buttons, which are drawn at the game's larger scale
+		ip.setMargins(px(2), screenH / 9, px(2), 0);
 		layer.addView(infoBox, ip);
 
 		buildWindow();
@@ -99,7 +101,7 @@ public class ModMenu {
 		toastView.setGravity(Gravity.CENTER);
 		toastView.setVisibility(View.GONE);
 		FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-		tp.setMargins(px(8), 0, px(8), px(40));
+		tp.setMargins(px(8), 0, px(8), screenH / 6);
 		layer.addView(toastView, tp);
 
 		fab = text("MOD", 6, PixelArt.WHITE);
@@ -107,7 +109,7 @@ public class ModMenu {
 		fab.setBackground(art.redButton());
 		fab.setPadding(0, 0, 0, 0);
 		FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(px(22), px(16), Gravity.TOP | Gravity.START);
-		fp.setMargins(px(2), px(40), 0, 0);
+		fp.setMargins(px(2), screenH * 3 / 10, 0, 0);
 		layer.addView(fab, fp);
 		fab.setOnTouchListener(new FabDrag());
 		fab.setOnClickListener(v -> toggleWindow());
@@ -146,7 +148,7 @@ public class ModMenu {
 					});
 				}
 				if (showInfo) GameApi.run(activity, GameApi::info, text -> {
-					if (infoBox == null) return;
+					if (infoBox == null || GameApi.KEEP.equals(text)) return;
 					boolean ok = text != null && !text.startsWith("Didn't work");
 					infoBox.setVisibility(ok ? View.VISIBLE : View.GONE);
 					if (ok) infoBox.setText(text);
@@ -186,7 +188,8 @@ public class ModMenu {
 					if (Math.abs(dx) + Math.abs(dy) > px(3)) moved = true;
 					if (moved) {
 						v.setTranslationX(clamp(startX + dx, -px(2), layer.getWidth() - px(24)));
-						v.setTranslationY(clamp(startY + dy, -px(40), layer.getHeight() - px(56)));
+						int top = ((FrameLayout.LayoutParams) v.getLayoutParams()).topMargin;
+						v.setTranslationY(clamp(startY + dy, -top, layer.getHeight() - top - px(16)));
 					}
 					return true;
 				case MotionEvent.ACTION_UP:
@@ -207,8 +210,8 @@ public class ModMenu {
 		DisplayMetrics dm = activity.getResources().getDisplayMetrics();
 		int screenW = dm.widthPixels / s, screenH = dm.heightPixels / s;
 		boolean landscape = screenW > screenH;
-		wndW = Math.min(screenW - 8, landscape ? 220 : 150);
-		wndH = Math.min(screenH - 40, landscape ? 170 : 260);
+		wndW = Math.min(screenW - 8, landscape ? 200 : 132);
+		wndH = Math.min(screenH - 40, landscape ? 150 : 200);
 
 		wnd = new LinearLayout(activity);
 		wnd.setOrientation(LinearLayout.VERTICAL);
@@ -429,7 +432,7 @@ public class ModMenu {
 	// ---- Items: every item as a sprite, like the backpack ----
 
 	private LinearLayout itemGrid;
-	private static final int SLOT = 21; //game pixels, a backpack slot is a little bigger
+	private static final int SLOT = 19; //a 16 pixel sprite with a small border, and a 1 pixel gap
 
 	private void itemsTab() {
 		EditText field = new EditText(activity);

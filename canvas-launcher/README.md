@@ -5,8 +5,9 @@ style of the Canvas mod loader for Sky.
 
 ![The mod menu over the game: the Items and Cheats tabs](docs/preview.png)
 
-*Preview of the menu, made with the game's own art at the same sizes the app uses. It is drawn
-over a screenshot of the game.*
+*Preview of the menu on a 1080×2340 phone, made with the game's own art at the same sizes the app
+uses, drawn over a screenshot of the game. The menu is drawn at about 60% of the game's own pixel
+scale, so it leaves most of the screen to the game.*
 
 There are two ways to get it: a ready-made copy of the game with the menu built in (no root), or
 SPD God Mode as an **Xposed module**: with **LSPosed** (rooted phones) or **LSPatch** (no root) it
@@ -55,7 +56,7 @@ Shattered Pixel Dungeon v4.0.2.
 
 ### Keeping the official app: SPD God Mode module
 
-The module APK is [apk/SPD-God-Mode-1.4.apk](https://github.com/books4jy-art/SPD-God-Mode/blob/main/apk/SPD-God-Mode-1.4.apk). Installing it on its own
+The module APK is [apk/SPD-God-Mode-1.5.apk](https://github.com/books4jy-art/SPD-God-Mode/blob/main/apk/SPD-God-Mode-1.5.apk). Installing it on its own
 does **not** change the official app: Android doesn't let one app load into another, so it needs
 LSPosed or LSPatch to get inside the game. You also need Shattered Pixel Dungeon installed (Play
 Store, or https://github.com/00-evan/shattered-pixel-dungeon/releases) and Android 11 or newer for
@@ -92,6 +93,11 @@ To choose a different game or read the setup notes, long-press the SPD God Mode 
 **Settings**. That screen also opens by itself if the game can't start, with what went wrong.
 
 ## Things to know
+
+- The menu only changes the game while your hero is waiting for you to act, like the game's own
+  buttons do. If you tap something mid-turn, it happens a moment later.
+- If the game ever crashes in launcher mode, SPD God Mode shows what went wrong the next time you
+  open it. A screenshot of that screen helps fix it.
 
 - The menu finds the game's classes by name. It is written for v4.0.2 and should keep working with
   later versions unless they rename things; a menu button that stops working shows a message

@@ -50,14 +50,31 @@ public class LauncherActivity extends Activity {
 	public static final String EXTRA_SETTINGS = "com.spdcanvas.SETTINGS";
 
 	private boolean showing = false;
+	private String lastCrash;
+
+	/** What went wrong if the game crashed last time, read once and then cleared. */
+	private String takeCrash() {
+		java.io.File f = new java.io.File(getFilesDir(), CanvasApp.CRASH_FILE);
+		if (!f.exists()) return null;
+		try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+			byte[] b = new byte[(int) Math.min(f.length(), 64 * 1024)];
+			int n = in.read(b);
+			return n > 0 ? new String(b, 0, n, "UTF-8") : null;
+		} catch (Exception e) {
+			return null;
+		} finally {
+			f.delete();
+		}
+	}
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
+		lastCrash = takeCrash();
 		//like Canvas: opening the app goes straight into the game. This screen only shows when asked
 		// for, when no game is installed, or when the game couldn't start (with what went wrong)
 		if (savedInstanceState == null && !getIntent().hasExtra(EXTRA_SETTINGS)
-				&& GameLoader.lastError == null) {
+				&& GameLoader.lastError == null && lastCrash == null) {
 			String pkg = defaultGame();
 			if (pkg != null && startGame(pkg)) {
 				finish();
@@ -197,6 +214,14 @@ public class LauncherActivity extends Activity {
 
 		col.addView(text("In the game, tap the red MOD button to open the menu: items, cheats, map and travel, "
 				+ "and an info overlay. Drag the button to move it.", 14, DIM));
+
+		if (lastCrash != null) {
+			TextView crash = text("\nThe game crashed last time. Tap Play to carry on from "
+					+ "your game's last save. A screenshot of the details below helps fix it:\n\n" + lastCrash, 12, 0xFFE07060);
+			crash.setTypeface(Typeface.MONOSPACE);
+			crash.setTextIsSelectable(true);
+			col.addView(crash, 2);
+		}
 
 		if (GameLoader.lastError != null) {
 			StringWriter sw = new StringWriter();

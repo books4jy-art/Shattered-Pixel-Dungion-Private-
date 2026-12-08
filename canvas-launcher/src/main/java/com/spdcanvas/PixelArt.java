@@ -47,8 +47,15 @@ public final class PixelArt {
 		items = load(a, "sprites/items.png");
 	}
 
-	/** The same interface scale the game picks (PixelScene), so the menu matches the game's own windows. */
+	/**
+	 * The menu's pixel size: about 60% of the scale the game draws its own interface at (PixelScene),
+	 * in whole screen pixels, so it looks like the game but leaves most of the screen to it.
+	 */
 	private static int zoom(Activity a) {
+		return Math.max(2, Math.round(gameZoom(a) * 0.6f));
+	}
+
+	private static int gameZoom(Activity a) {
 		try {
 			int z = ((Number) Refl.sget("com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene", "defaultZoom")).intValue();
 			if (z >= 2) return z;

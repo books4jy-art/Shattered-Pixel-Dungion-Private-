@@ -17,10 +17,30 @@ public class CanvasApp extends Application implements Application.ActivityLifecy
 
 	private ModMenu menu;
 
+	public static final String CRASH_FILE = "spd-god-mode-crash.txt";
+
 	@Override
 	public void onCreate() {
 		super.onCreate();
 		registerActivityLifecycleCallbacks(this);
+
+		//if the game crashes, keep what happened so the launcher can show it the next time
+		final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+		Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+			try {
+				java.io.StringWriter sw = new java.io.StringWriter();
+				java.io.PrintWriter pw = new java.io.PrintWriter(sw);
+				pw.println("Thread: " + thread.getName());
+				pw.println("Game: " + GameLoader.pkg + (GameLoader.info != null ? " " + GameLoader.info.versionName : ""));
+				error.printStackTrace(pw);
+				pw.flush();
+				try (java.io.FileOutputStream out = openFileOutput(CRASH_FILE, MODE_PRIVATE)) {
+					out.write(sw.toString().getBytes("UTF-8"));
+				}
+			} catch (Throwable ignored) {
+			}
+			if (previous != null) previous.uncaughtException(thread, error);
+		});
 
 		//if Android brings the game back after closing this app's process, load it again first
 		String pkg = prefs().getString("pkg", null);
