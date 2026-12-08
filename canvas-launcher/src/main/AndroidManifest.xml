@@ -35,16 +35,19 @@
 
 		<activity
 			android:name=".LauncherActivity"
+			android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
 			android:exported="true">
 			<intent-filter>
 				<action android:name="android.intent.action.MAIN" />
 				<category android:name="android.intent.category.LAUNCHER" />
 			</intent-filter>
+			<meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
 		</activity>
 
 		<!-- replaced by the game's own activity when it starts, see CanvasComponentFactory -->
 		<activity
 			android:name=".GameActivity"
+			android:launchMode="singleTask"
 			android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
 			android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
 			android:exported="false" />

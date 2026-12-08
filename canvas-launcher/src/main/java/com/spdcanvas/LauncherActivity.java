@@ -46,16 +46,59 @@ public class LauncherActivity extends Activity {
 		return t;
 	}
 
+	/** Set by the app icon's "Settings" shortcut, to show this screen instead of starting the game. */
+	public static final String EXTRA_SETTINGS = "com.spdcanvas.SETTINGS";
+
+	private boolean showing = false;
+
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
+		//like Canvas: opening the app goes straight into the game. This screen only shows when asked
+		// for, when no game is installed, or when the game couldn't start (with what went wrong)
+		if (savedInstanceState == null && !getIntent().hasExtra(EXTRA_SETTINGS)
+				&& GameLoader.lastError == null) {
+			String pkg = defaultGame();
+			if (pkg != null && startGame(pkg)) {
+				finish();
+				overridePendingTransition(0, 0);
+				return;
+			}
+		}
+		showing = true;
 		build();
 	}
 
 	@Override
 	protected void onResume() {
 		super.onResume();
-		build();
+		if (showing) build();
+	}
+
+	/** The game picked last time, or the first one installed (the official app comes first). */
+	private String defaultGame() {
+		List<PackageInfo> games = GameLoader.installedGames(this);
+		if (games.isEmpty()) return null;
+		String saved = prefs().getString("pkg", null);
+		for (PackageInfo pi : games) {
+			if (pi.packageName.equals(saved)) return saved;
+		}
+		return games.get(0).packageName;
+	}
+
+	private boolean startGame(String pkg) {
+		try {
+			GameLoader.lastError = null;
+			GameLoader.prepare(getApplicationContext(), pkg);
+			prefs().edit().putString("pkg", pkg).apply();
+			startActivity(new Intent(this, GameActivity.class));
+			overridePendingTransition(0, 0);
+			return true;
+		} catch (Throwable t) {
+			GameLoader.lastError = t;
+			Log.e(CanvasApp.TAG, "could not start the game", t);
+			return false;
+		}
 	}
 
 	private SharedPreferences prefs() {
@@ -75,6 +118,7 @@ public class LauncherActivity extends Activity {
 		title.setTypeface(Typeface.DEFAULT_BOLD);
 		col.addView(title);
 		col.addView(text("Runs your installed Shattered Pixel Dungeon with a mod menu on top. The game app itself is not changed.", 15, TEXT));
+		col.addView(text("Opening SPD God Mode goes straight into the game. To come back to this screen, long-press its icon and pick Settings.", 14, DIM));
 
 		List<PackageInfo> games = GameLoader.installedGames(this);
 		if (games.isEmpty()) {
@@ -183,14 +227,9 @@ public class LauncherActivity extends Activity {
 	}
 
 	private void play() {
-		try {
-			GameLoader.lastError = null;
-			GameLoader.prepare(getApplicationContext(), chosen);
-			prefs().edit().putString("pkg", chosen).apply();
-			startActivity(new Intent(this, GameActivity.class));
-		} catch (Throwable t) {
-			GameLoader.lastError = t;
-			Log.e(CanvasApp.TAG, "could not start the game", t);
+		if (startGame(chosen)) {
+			finish(); //back from the game closes the app, as it does for the game on its own
+		} else {
 			build();
 		}
 	}

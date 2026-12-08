@@ -15,8 +15,8 @@ works on your real game and your real saves, and the menu is drawn with the game
 art: its window frame, red buttons, tabs, checkboxes, pixel font and item sprites, at the game's own
 pixel scale.
 
-Without LSPosed or LSPatch, the same APK also works on its own as a launcher that runs the
-installed game inside it (with separate saves).
+Without LSPosed or LSPatch, the same APK also works on its own like Canvas: opening it goes
+straight into the installed game, running inside SPD God Mode (with separate saves).
 
 ## The mod menu
 
@@ -55,7 +55,7 @@ Shattered Pixel Dungeon v4.0.2.
 
 ### Keeping the official app: SPD God Mode module
 
-The module APK is [apk/SPD-God-Mode-1.2.apk](https://github.com/books4jy-art/SPD-God-Mode/blob/main/apk/SPD-God-Mode-1.2.apk). Installing it on its own
+The module APK is [apk/SPD-God-Mode-1.3.apk](https://github.com/books4jy-art/SPD-God-Mode/blob/main/apk/SPD-God-Mode-1.3.apk). Installing it on its own
 does **not** change the official app: Android doesn't let one app load into another, so it needs
 LSPosed or LSPatch to get inside the game. You also need Shattered Pixel Dungeon installed (Play
 Store, or https://github.com/00-evan/shattered-pixel-dungeon/releases) and Android 11 or newer for
@@ -80,10 +80,15 @@ The official app is not changed, and the menu works on its normal saves.
 Because the patched app is signed differently, the original has to be uninstalled first, and that
 deletes the original's saves on the phone.
 
-#### Without either: launcher mode
+#### Without either: launcher mode (like Canvas)
 
-Open **SPD God Mode**, pick the game under "Or play inside this app" and tap **Play**. The game runs
-inside SPD God Mode with the menu on top; saves made this way are separate from the official app's.
+Open **SPD God Mode**: it goes straight into your installed Shattered Pixel Dungeon, running inside
+SPD God Mode with the MOD button on top. This is how Canvas runs Sky. Saves made this way are
+separate from the official app's (Sky keeps its progress online, so Canvas doesn't have that
+problem; Shattered Pixel Dungeon keeps its saves on the phone).
+
+To choose a different game or read the setup notes, long-press the SPD God Mode icon and pick
+**Settings**. That screen also opens by itself if the game can't start, with what went wrong.
 
 ## Things to know
 
