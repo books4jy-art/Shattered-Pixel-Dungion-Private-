@@ -56,7 +56,7 @@ Shattered Pixel Dungeon v4.0.2.
 
 ### Keeping the official app: SPD God Mode module
 
-The module APK is [apk/SPD-God-Mode-1.6.apk](https://github.com/books4jy-art/SPD-God-Mode/blob/main/apk/SPD-God-Mode-1.6.apk). Installing it on its own
+The module APK is [apk/SPD-God-Mode-1.7.apk](https://github.com/books4jy-art/SPD-God-Mode/blob/main/apk/SPD-God-Mode-1.7.apk). Installing it on its own
 does **not** change the official app: Android doesn't let one app load into another, so it needs
 LSPosed or LSPatch to get inside the game. You also need Shattered Pixel Dungeon installed (Play
 Store, or https://github.com/00-evan/shattered-pixel-dungeon/releases) and Android 11 or newer for

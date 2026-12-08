@@ -109,9 +109,22 @@ public final class GameApi {
 		if (hero == null || scene == null || !Refl.cls(GAME_SCENE).isInstance(scene)) {
 			throw new Notice("Start or continue a game first.");
 		}
-		//only touch the game while the hero waits for input: then the game's turn thread is paused
-		if (!(Boolean) Refl.get(hero, "ready")) throw new Busy();
+		//only touch the game while the hero waits for input and the game's turn thread is parked,
+		// as the game itself does (GameScene only wakes that thread from this same render thread)
+		if (!(Boolean) Refl.get(hero, "ready") || !turnThreadParked()) throw new Busy();
 		return hero;
+	}
+
+	/** True when the game's turn thread is waiting (or not running), so the game can't change under us. */
+	static boolean turnThreadParked() {
+		try {
+			Object t = Refl.sget(GAME_SCENE, "actorThread");
+			if (!(t instanceof Thread)) return true;
+			Thread thread = (Thread) t;
+			return !thread.isAlive() || thread.getState() == Thread.State.WAITING;
+		} catch (Exception e) {
+			return true; //a game version without this thread runs turns on the render thread itself
+		}
 	}
 
 	static Object level() throws Exception {
@@ -156,6 +169,8 @@ public final class GameApi {
 
 	/** Every item the game can generate, plus exotic potions and scrolls and a few specials. */
 	public static List<Entry> catalog() throws Exception {
+		//making a copy of every item touches game state too, so wait for the turn thread like the rest
+		if (!turnThreadParked()) throw new Busy();
 		LinkedHashSet<Class<?>> seen = new LinkedHashSet<>();
 		List<Entry> out = new ArrayList<>();
 		Class<?> itemCls = Refl.cls(P + "items.Item");
