@@ -55,7 +55,7 @@ Shattered Pixel Dungeon v4.0.2.
 
 ### Keeping the official app: SPD God Mode module
 
-The module APK is [apk/SPD-God-Mode-1.3.apk](https://github.com/books4jy-art/SPD-God-Mode/blob/main/apk/SPD-God-Mode-1.3.apk). Installing it on its own
+The module APK is [apk/SPD-God-Mode-1.4.apk](https://github.com/books4jy-art/SPD-God-Mode/blob/main/apk/SPD-God-Mode-1.4.apk). Installing it on its own
 does **not** change the official app: Android doesn't let one app load into another, so it needs
 LSPosed or LSPatch to get inside the game. You also need Shattered Pixel Dungeon installed (Play
 Store, or https://github.com/00-evan/shattered-pixel-dungeon/releases) and Android 11 or newer for
@@ -83,8 +83,9 @@ deletes the original's saves on the phone.
 #### Without either: launcher mode (like Canvas)
 
 Open **SPD God Mode**: it goes straight into your installed Shattered Pixel Dungeon, running inside
-SPD God Mode with the MOD button on top. This is how Canvas runs Sky. Saves made this way are
-separate from the official app's (Sky keeps its progress online, so Canvas doesn't have that
+SPD God Mode with the MOD button on top, and every hero unlocked from the start. This is how
+Canvas runs Sky. Saves and unlocks made this way are separate from the official app's (whose own
+progress is never touched) (Sky keeps its progress online, so Canvas doesn't have that
 problem; Shattered Pixel Dungeon keeps its saves on the phone).
 
 To choose a different game or read the setup notes, long-press the SPD God Mode icon and pick

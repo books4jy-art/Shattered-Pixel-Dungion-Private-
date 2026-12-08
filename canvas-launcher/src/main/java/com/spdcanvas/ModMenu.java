@@ -60,6 +60,10 @@ public class ModMenu {
 
 	private boolean resumed = true;
 
+	/** Set in launcher mode: unlock every hero in SPD God Mode's own saves, once the game is running. */
+	public static boolean unlockHeroes = false;
+	private static boolean heroesDone = false;
+
 	public ModMenu(Activity a) {
 		activity = a;
 	}
@@ -134,6 +138,13 @@ public class ModMenu {
 				final boolean nd = noDamage;
 				GameApi.run(activity, () -> GameApi.noDamageTick(nd), null);
 				if (infiniteHealth) GameApi.run(activity, GameApi::infiniteHealthTick, null);
+				if (unlockHeroes && !heroesDone) {
+					heroesDone = true; //one try per tick at most, retried below until the game is ready
+					GameApi.run(activity, GameApi::unlockAllHeroes, msg -> {
+						if (msg != null && (msg.equals("not ready") || msg.startsWith("Didn't work"))) heroesDone = false;
+						else toast(msg);
+					});
+				}
 				if (showInfo) GameApi.run(activity, GameApi::info, text -> {
 					if (infoBox == null) return;
 					boolean ok = text != null && !text.startsWith("Didn't work");

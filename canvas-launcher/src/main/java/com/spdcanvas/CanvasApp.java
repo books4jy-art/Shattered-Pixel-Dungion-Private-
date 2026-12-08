@@ -60,6 +60,9 @@ public class CanvasApp extends Application implements Application.ActivityLifecy
 		} catch (Throwable t) {
 			Log.w(TAG, "could not set the game version", t);
 		}
+		//in this app's own copy of the game every hero is available from the start.
+		// (only here: the official app's own unlocks are never touched)
+		ModMenu.unlockHeroes = true;
 		if (menu != null) menu.detach();
 		menu = new ModMenu(a);
 		menu.attach();

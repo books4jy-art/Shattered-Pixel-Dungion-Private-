@@ -358,6 +358,33 @@ public final class GameApi {
 		return null;
 	}
 
+	// ---- hero unlocks ----
+
+	/**
+	 * Unlocks every hero, by adding their unlock badges to the game's saved list of earned badges
+	 * (badges.dat, in this app's own storage). Returns null when it has nothing to do.
+	 */
+	public static String unlockAllHeroes() throws Exception {
+		if (Refl.scall(GAME, "scene") == null) throw new Notice("not ready"); //the game's files aren't set up yet
+		String badges = P + "Badges";
+		Refl.scall(badges, "loadGlobal");
+		@SuppressWarnings("unchecked")
+		java.util.Set<Object> global = (java.util.Set<Object>) Refl.sget(badges, "global");
+		int added = 0;
+		for (String b : new String[]{"UNLOCK_MAGE", "UNLOCK_ROGUE", "UNLOCK_HUNTRESS", "UNLOCK_DUELIST", "UNLOCK_CLERIC"}) {
+			try {
+				if (global.add(Refl.enumValue(badges + "$Badge", b))) added++;
+			} catch (NoSuchFieldException ignored) {
+				//a hero this version of the game doesn't have
+			}
+		}
+		if (added > 0) {
+			Refl.sset(badges, "saveNeeded", true);
+			Refl.scall(badges, "saveGlobal");
+		}
+		return added > 0 ? "All heroes unlocked." : "";
+	}
+
 	// ---- info overlay ----
 
 	public static String info() throws Exception {
