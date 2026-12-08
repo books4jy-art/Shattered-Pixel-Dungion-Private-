@@ -65,7 +65,7 @@ public final class GameLoader {
 	public static synchronized void prepare(Context c, String packageName) throws Exception {
 		if (loader != null) {
 			if (packageName.equals(pkg)) return;
-			throw new IllegalStateException("Another game is already loaded, close SPD God Mode fully and open it again to switch.");
+			throw new IllegalStateException("Another game is already loaded, close SPD Labs fully and open it again to switch.");
 		}
 		PackageInfo pi = c.getPackageManager().getPackageInfo(packageName, 0);
 		ApplicationInfo ai = pi.applicationInfo;

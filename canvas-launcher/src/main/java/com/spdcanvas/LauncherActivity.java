@@ -131,11 +131,11 @@ public class LauncherActivity extends Activity {
 		col.setPadding(dp(20), dp(24), dp(20), dp(24));
 		scroll.addView(col);
 
-		TextView title = text("SPD God Mode", 30, ACCENT);
+		TextView title = text("SPD Labs", 30, ACCENT);
 		title.setTypeface(Typeface.DEFAULT_BOLD);
 		col.addView(title);
 		col.addView(text("Runs your installed Shattered Pixel Dungeon with a mod menu on top. The game app itself is not changed.", 15, TEXT));
-		col.addView(text("Opening SPD God Mode goes straight into the game. To come back to this screen, long-press its icon and pick Settings.", 14, DIM));
+		col.addView(text("Opening SPD Labs goes straight into the game. To come back to this screen, long-press its icon and pick Settings.", 14, DIM));
 
 		List<PackageInfo> games = GameLoader.installedGames(this);
 		if (games.isEmpty()) {
@@ -153,9 +153,9 @@ public class LauncherActivity extends Activity {
 		TextView inj = text("\nInside the official app", 18, ACCENT);
 		inj.setTypeface(Typeface.DEFAULT_BOLD);
 		col.addView(inj);
-		col.addView(text("SPD God Mode is also an Xposed module. Turn it on for Shattered Pixel Dungeon in LSPosed "
+		col.addView(text("SPD Labs is also an Xposed module. Turn it on for Shattered Pixel Dungeon in LSPosed "
 				+ "(rooted phones), or add it to the game with LSPatch (no root), then open the game as usual: "
-				+ "the MOD button appears on top of it and works on your real saves.", 14, TEXT));
+				+ "the LABS button appears on top of it and works on your real saves.", 14, TEXT));
 		TextView open = text("Open Shattered Pixel Dungeon", 17, BG);
 		open.setTypeface(Typeface.DEFAULT_BOLD);
 		open.setGravity(Gravity.CENTER);
@@ -212,8 +212,8 @@ public class LauncherActivity extends Activity {
 		lp.setMargins(0, dp(16), 0, dp(16));
 		col.addView(play, lp);
 
-		col.addView(text("In the game, tap the red MOD button to open the menu: items, cheats, map and travel, "
-				+ "and an info overlay. Drag the button to move it.", 14, DIM));
+		col.addView(text("In the game, tap the red LABS button to open SPD Labs: items, spawning, level layouts, "
+				+ "cheats and overlays. Drag the button to move it.", 14, DIM));
 
 		if (lastCrash != null) {
 			TextView crash = text("\nThe game crashed last time. Tap Play to carry on from "

@@ -12,17 +12,24 @@ import java.util.HashSet;
 import java.util.Set;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
+import de.robv.android.xposed.IXposedHookZygoteInit;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
- * Entry point when SPD God Mode is used as an Xposed module (LSPosed, or LSPatch without root).
+ * Entry point when SPD Labs is used as an Xposed module (LSPosed, or LSPatch without root).
  * It runs inside the official Shattered Pixel Dungeon app's own process: once the game's activity
  * is created, the same mod menu is attached on top of it, working on the game's real state and saves.
  */
-public class ModEntry implements IXposedHookLoadPackage {
+public class ModEntry implements IXposedHookLoadPackage, IXposedHookZygoteInit {
+
+	@Override
+	public void initZygote(StartupParam param) {
+		//where this module's APK is, to read the SPD Labs add-on from it inside the game's process
+		com.spdcanvas.LabsLoader.modulePath = param.modulePath;
+	}
 
 	private static final Set<String> TARGETS = new HashSet<>(Arrays.asList(GameLoader.PACKAGES));
 
@@ -42,9 +49,9 @@ public class ModEntry implements IXposedHookLoadPackage {
 							attach((Activity) param.thisObject);
 						}
 					});
-			XposedBridge.log("SPD God Mode: hooked " + lp.packageName);
+			XposedBridge.log("SPD Labs: hooked " + lp.packageName);
 		} catch (Throwable t) {
-			XposedBridge.log("SPD God Mode: could not hook " + lp.packageName + ": " + t);
+			XposedBridge.log("SPD Labs: could not hook " + lp.packageName + ": " + t);
 		}
 	}
 
@@ -61,7 +68,7 @@ public class ModEntry implements IXposedHookLoadPackage {
 				a.getApplication().registerActivityLifecycleCallbacks(new Lifecycle());
 			}
 		} catch (Throwable t) {
-			XposedBridge.log("SPD God Mode: could not show the menu: " + t);
+			XposedBridge.log("SPD Labs: could not show the menu: " + t);
 		}
 	}
 
