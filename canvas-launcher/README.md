@@ -1,17 +1,21 @@
 # SPD God Mode
 
-A launcher for Android that runs the **original, unmodified Shattered Pixel Dungeon app** with a mod
-menu drawn on top, in the style of the Canvas mod loader for Sky.
+A mod menu for Android's **Shattered Pixel Dungeon** that runs **inside the official app**, in the
+style of the Canvas mod loader for Sky.
 
 ![The mod menu over the game: the Items and Cheats tabs](docs/preview.png)
 
 *Preview of the menu, made with the game's own art at the same sizes the app uses. It is drawn
 over a screenshot of the game.*
 
-It reads the installed game (from the Play Store or the GitHub releases) and runs it inside its own
-window: the game's code, native libraries and assets all come from the installed app, which is never
-changed. The menu is drawn with the game's own interface art: its window frame, red buttons, tabs,
-checkboxes, pixel font and item sprites, at the game's own pixel scale.
+SPD God Mode is an **Xposed module**: with **LSPosed** (rooted phones) or **LSPatch** (no root) it
+loads into the official Shattered Pixel Dungeon app itself and draws a MOD button over the game. It
+works on your real game and your real saves, and the menu is drawn with the game's own interface
+art: its window frame, red buttons, tabs, checkboxes, pixel font and item sprites, at the game's own
+pixel scale.
+
+Without LSPosed or LSPatch, the same APK also works on its own as a launcher that runs the
+installed game inside it (with separate saves).
 
 ## The mod menu
 
@@ -33,32 +37,51 @@ Tap the red **MOD** button in the game (drag it to move it):
 
 ## Install
 
-1. Install Shattered Pixel Dungeon (Play Store, or the APK from
-   https://github.com/00-evan/shattered-pixel-dungeon/releases).
-2. Download and install the APK from https://github.com/books4jy-art/SPD-God-Mode (apk folder)
-   (allow installs from unknown sources when Android asks).
-3. Open **SPD God Mode**, pick the game and tap **Play**.
+You need Shattered Pixel Dungeon installed (Play Store, or the APK from
+https://github.com/00-evan/shattered-pixel-dungeon/releases), Android 11 or newer, and the
+SPD God Mode APK from the `apk` folder of https://github.com/books4jy-art/SPD-God-Mode.
+
+### Rooted phone: LSPosed
+
+1. Install the SPD God Mode APK.
+2. In **LSPosed**, open Modules, turn on **SPD God Mode**, and tick **Shattered Pixel Dungeon** in
+   its scope (it is suggested already).
+3. Force-stop Shattered Pixel Dungeon (or restart the phone), then open the game as usual.
+
+The official app is not changed, and the menu works on its normal saves.
+
+### No root: LSPatch
+
+1. Install **LSPatch** and the SPD God Mode APK.
+2. In LSPatch, patch the Shattered Pixel Dungeon app and include SPD God Mode as a module
+   (in "integrated" mode the module is built into the patched app).
+3. Uninstall the original Shattered Pixel Dungeon, then install the patched one LSPatch made.
+
+Because the patched app is signed differently, the original has to be uninstalled first, and that
+deletes the original's saves on the phone.
+
+### Without either: launcher mode
+
+Open **SPD God Mode**, pick the game under "Or play inside this app" and tap **Play**. The game runs
+inside SPD God Mode with the menu on top; saves made this way are separate from the official app's.
 
 ## Things to know
 
-- Needs Android 11 or newer.
-- Saves made in SPD God Mode are separate from the original app's saves. Android keeps each app's
-  files private, so the launcher can't open the original app's saves without root.
 - The menu finds the game's classes by name. It is written for v4.0.2 and should keep working with
   later versions unless they rename things; a menu button that stops working shows a message
   instead of crashing the game.
-- It can also run the "Shattered PD Custom" APK, if that is installed.
+- It also works with the "Shattered PD Custom" APK.
 
 ## How it works
 
-- `GameLoader` loads the installed game's APK(s) in a class loader of its own, with the game's native
-  libraries on its library path.
-- `CanvasComponentFactory` creates the game's own `AndroidLauncher` activity when the launcher starts
-  its `GameActivity`, so the game runs exactly as it would on its own.
-- `CanvasApp` gives that activity the game's assets (through Android 11's `ResourcesLoader`), sets
-  the real game version, and attaches `ModMenu`.
-- `ModMenu` is plain Android views over the game's surface, styled by `PixelArt` with the game's own
-  art. `GameApi` does each action by reflection, on the game's render thread, between frames.
+- As a module, `xposed/ModEntry` is loaded into the game's own process by LSPosed or LSPatch. It
+  hooks the game's `AndroidLauncher.onCreate` and attaches `ModMenu` to the game's activity.
+- `ModMenu` is plain Android views over the game's surface, styled by `PixelArt` with the game's
+  own art. `GameApi` does each action by reflection, on the game's render thread, between frames.
+- In launcher mode, `GameLoader` loads the installed game's APK(s) in a class loader of its own,
+  `CanvasComponentFactory` creates the game's own activity in place of `GameActivity`, and
+  `CanvasApp` gives it the game's assets (through Android 11's `ResourcesLoader`) before attaching
+  the same menu.
 
 ## Building
 
@@ -67,4 +90,5 @@ Tap the red **MOD** button in the game (drag it to move it):
 ```
 
 Release signing reads the keystore from the `SPD_KEYSTORE` and `SPD_KEYSTORE_PASS` environment
-variables (key alias `spdcustom`). Needs JDK 17+ and the Android SDK (platform 36).
+variables (key alias `spdcustom`). Needs JDK 17+ and the Android SDK (platform 36). The Xposed API (`de.robv.android.xposed:api:82`)
+is only used for compiling, from https://api.xposed.info/.

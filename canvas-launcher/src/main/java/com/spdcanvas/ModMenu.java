@@ -60,7 +60,7 @@ public class ModMenu {
 
 	private boolean resumed = true;
 
-	ModMenu(Activity a) {
+	public ModMenu(Activity a) {
 		activity = a;
 	}
 
@@ -71,7 +71,7 @@ public class ModMenu {
 	// ---- setup ----
 
 	@SuppressLint("ClickableViewAccessibility")
-	void attach() {
+	public void attach() {
 		ViewGroup content = activity.findViewById(android.R.id.content);
 		if (content == null) return;
 		art = new PixelArt(activity);
@@ -111,7 +111,7 @@ public class ModMenu {
 		handler.post(ticker);
 	}
 
-	void detach() {
+	public void detach() {
 		handler.removeCallbacksAndMessages(null);
 		if (layer != null && layer.getParent() instanceof ViewGroup) {
 			((ViewGroup) layer.getParent()).removeView(layer);
@@ -119,9 +119,11 @@ public class ModMenu {
 		layer = null;
 	}
 
-	void onResume() { resumed = true; }
+	public void onResume() { resumed = true; }
 
-	void onPause() { resumed = false; }
+	public boolean isFor(Activity a) { return activity == a; }
+
+	public void onPause() { resumed = false; }
 
 	private final Runnable ticker = new Runnable() {
 		@Override

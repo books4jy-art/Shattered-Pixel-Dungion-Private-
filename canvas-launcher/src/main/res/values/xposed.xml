@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<!-- the apps LSPosed suggests enabling this module for -->
+	<string-array name="xposed_scope">
+		<item>com.shatteredpixel.shatteredpixeldungeon</item>
+		<item>com.shatteredpixel.shatteredpixeldungeon.custom</item>
+		<item>com.shatteredpixel.shatteredpixeldungeon.indev</item>
+	</string-array>
+</resources>

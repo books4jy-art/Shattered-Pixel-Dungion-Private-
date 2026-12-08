@@ -27,6 +27,12 @@
 		android:resizeableActivity="true"
 		android:allowBackup="true">
 
+		<!-- also an Xposed module: with LSPosed (or LSPatch) the menu runs inside the official game app -->
+		<meta-data android:name="xposedmodule" android:value="true" />
+		<meta-data android:name="xposeddescription" android:value="Mod menu for Shattered Pixel Dungeon, inside the official app: items, cheats, map and info." />
+		<meta-data android:name="xposedminversion" android:value="82" />
+		<meta-data android:name="xposedscope" android:resource="@array/xposed_scope" />
+
 		<activity
 			android:name=".LauncherActivity"
 			android:exported="true">

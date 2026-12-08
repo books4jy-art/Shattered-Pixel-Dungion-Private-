@@ -88,6 +88,31 @@ public class LauncherActivity extends Activity {
 			return;
 		}
 
+		//the main way: the menu inside the official app, through LSPosed or LSPatch
+		TextView inj = text("\nInside the official app", 18, ACCENT);
+		inj.setTypeface(Typeface.DEFAULT_BOLD);
+		col.addView(inj);
+		col.addView(text("SPD God Mode is also an Xposed module. Turn it on for Shattered Pixel Dungeon in LSPosed "
+				+ "(rooted phones), or add it to the game with LSPatch (no root), then open the game as usual: "
+				+ "the MOD button appears on top of it and works on your real saves.", 14, TEXT));
+		TextView open = text("Open Shattered Pixel Dungeon", 17, BG);
+		open.setTypeface(Typeface.DEFAULT_BOLD);
+		open.setGravity(Gravity.CENTER);
+		GradientDrawable od = new GradientDrawable();
+		od.setColor(ACCENT);
+		od.setCornerRadius(dp(10));
+		open.setBackground(od);
+		open.setPadding(0, dp(12), 0, dp(12));
+		open.setOnClickListener(v -> openOfficial());
+		LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+		olp.setMargins(0, dp(12), 0, dp(8));
+		col.addView(open, olp);
+
+		TextView here = text("\nOr play inside this app", 18, ACCENT);
+		here.setTypeface(Typeface.DEFAULT_BOLD);
+		col.addView(here);
+		col.addView(text("Without LSPosed or LSPatch, this app can run the installed game itself, with the menu on top. "
+				+ "Saves made this way are separate from the official app's.", 14, TEXT));
 		TextView pick = text("\nGame", 13, DIM);
 		col.addView(pick);
 		RadioGroup group = new RadioGroup(this);
@@ -126,10 +151,8 @@ public class LauncherActivity extends Activity {
 		lp.setMargins(0, dp(16), 0, dp(16));
 		col.addView(play, lp);
 
-		col.addView(text("In the game, tap the yellow MOD button to open the menu: give items, cheats, map and travel, "
-				+ "and an info overlay. Drag the button to move it.", 14, TEXT));
-		col.addView(text("\nYour saves here are separate from the original app's saves, because Android keeps each app's files private. "
-				+ "Games you start here stay here.", 14, DIM));
+		col.addView(text("In the game, tap the red MOD button to open the menu: items, cheats, map and travel, "
+				+ "and an info overlay. Drag the button to move it.", 14, DIM));
 
 		if (GameLoader.lastError != null) {
 			StringWriter sw = new StringWriter();
@@ -147,6 +170,16 @@ public class LauncherActivity extends Activity {
 
 	private static int View_generateId() {
 		return nextId++;
+	}
+
+	private void openOfficial() {
+		for (PackageInfo pi : GameLoader.installedGames(this)) {
+			Intent launch = getPackageManager().getLaunchIntentForPackage(pi.packageName);
+			if (launch != null) {
+				startActivity(launch);
+				return;
+			}
+		}
 	}
 
 	private void play() {

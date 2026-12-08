@@ -102,6 +102,12 @@ public final class GameLoader {
 		a.getResources().addLoaders(rl);
 	}
 
+	/** Running inside the game's own app as an Xposed module: use the game's class loader as is. */
+	public static synchronized void useInjected(ClassLoader gameLoader, String packageName) {
+		loader = gameLoader;
+		pkg = packageName;
+	}
+
 	public static boolean isGameActivity(Activity a) {
 		return loader != null && a.getClass().getClassLoader() == loader;
 	}
