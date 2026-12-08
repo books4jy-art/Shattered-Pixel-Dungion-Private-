@@ -35,7 +35,8 @@ Tap the red **MOD** button in the game (drag it to move it):
 
 1. Install Shattered Pixel Dungeon (Play Store, or the APK from
    https://github.com/00-evan/shattered-pixel-dungeon/releases).
-2. Install the SPD God Mode APK from this repository's Releases page.
+2. Download and install the APK from https://github.com/books4jy-art/SPD-God-Mode (apk folder)
+   (allow installs from unknown sources when Android asks).
 3. Open **SPD God Mode**, pick the game and tap **Play**.
 
 ## Things to know
