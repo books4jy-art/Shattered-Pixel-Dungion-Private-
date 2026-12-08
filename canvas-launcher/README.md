@@ -8,7 +8,8 @@ style of the Canvas mod loader for Sky.
 *Preview of the menu, made with the game's own art at the same sizes the app uses. It is drawn
 over a screenshot of the game.*
 
-SPD God Mode is an **Xposed module**: with **LSPosed** (rooted phones) or **LSPatch** (no root) it
+There are two ways to get it: a ready-made copy of the game with the menu built in (no root), or
+SPD God Mode as an **Xposed module**: with **LSPosed** (rooted phones) or **LSPatch** (no root) it
 loads into the official Shattered Pixel Dungeon app itself and draws a MOD button over the game. It
 works on your real game and your real saves, and the menu is drawn with the game's own interface
 art: its window frame, red buttons, tabs, checkboxes, pixel font and item sprites, at the game's own
@@ -37,11 +38,30 @@ Tap the red **MOD** button in the game (drag it to move it):
 
 ## Install
 
-You need Shattered Pixel Dungeon installed (Play Store, or the APK from
-https://github.com/00-evan/shattered-pixel-dungeon/releases), Android 11 or newer, and the
-SPD God Mode APK from the `apk` folder of https://github.com/books4jy-art/SPD-God-Mode.
+### No root: the game with the menu built in (easiest)
 
-### Rooted phone: LSPosed
+[apk/Shattered-Pixel-Dungeon-4.0.2-God-Mode.apk](https://github.com/books4jy-art/SPD-God-Mode/blob/main/apk/Shattered-Pixel-Dungeon-4.0.2-God-Mode.apk)
+is Shattered Pixel Dungeon 4.0.2 built from the official source, unchanged except for the MOD menu
+on top. It installs as "Shattered Pixel Dungeon", in place of the official app.
+
+1. Uninstall the official Shattered Pixel Dungeon. **This deletes its saves on the phone:** Android
+   won't install a differently signed copy over it, and without root its saves can't be copied out.
+2. Install `Shattered-Pixel-Dungeon-4.0.2-God-Mode.apk` (allow installs from unknown sources when
+   Android asks) and open it: the MOD button is on top of the game.
+
+Its update checks are turned off, since the official updates can't install over it. The source
+changes are in [builtin/god-mode-builtin.patch](builtin/god-mode-builtin.patch), made against
+Shattered Pixel Dungeon v4.0.2.
+
+### Keeping the official app: SPD God Mode module
+
+The module APK is [apk/SPD-God-Mode-1.2.apk](https://github.com/books4jy-art/SPD-God-Mode/blob/main/apk/SPD-God-Mode-1.2.apk). Installing it on its own
+does **not** change the official app: Android doesn't let one app load into another, so it needs
+LSPosed or LSPatch to get inside the game. You also need Shattered Pixel Dungeon installed (Play
+Store, or https://github.com/00-evan/shattered-pixel-dungeon/releases) and Android 11 or newer for
+launcher mode.
+
+#### Rooted phone: LSPosed
 
 1. Install the SPD God Mode APK.
 2. In **LSPosed**, open Modules, turn on **SPD God Mode**, and tick **Shattered Pixel Dungeon** in
@@ -50,7 +70,7 @@ SPD God Mode APK from the `apk` folder of https://github.com/books4jy-art/SPD-Go
 
 The official app is not changed, and the menu works on its normal saves.
 
-### No root: LSPatch
+#### No root: LSPatch
 
 1. Install **LSPatch** and the SPD God Mode APK.
 2. In LSPatch, patch the Shattered Pixel Dungeon app and include SPD God Mode as a module
@@ -60,7 +80,7 @@ The official app is not changed, and the menu works on its normal saves.
 Because the patched app is signed differently, the original has to be uninstalled first, and that
 deletes the original's saves on the phone.
 
-### Without either: launcher mode
+#### Without either: launcher mode
 
 Open **SPD God Mode**, pick the game under "Or play inside this app" and tap **Play**. The game runs
 inside SPD God Mode with the menu on top; saves made this way are separate from the official app's.

@@ -1,0 +1,1439 @@
+diff --git a/android/build.gradle b/android/build.gradle
+index 02bf6f5..59e1c11 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -23,6 +23,15 @@ android {
+         targetSdkVersion appAndroidTargetSDK
+     }
+ 
++    signingConfigs {
++        release {
++            storeFile file(System.getenv('SPD_KEYSTORE') ?: 'custom.keystore')
++            storePassword System.getenv('SPD_KEYSTORE_PASS')
++            keyAlias 'spdcustom'
++            keyPassword System.getenv('SPD_KEYSTORE_PASS')
++        }
++    }
++
+     buildTypes {
+         debug {
+             applicationIdSuffix ".indev"
+@@ -33,6 +42,7 @@ android {
+             }
+         }
+         release {
++            signingConfig signingConfigs.release
+ 
+             //These lines enable R8, which is a code shrinker/optimizer/obfuscator.
+             //This makes release APKs smaller and more efficient, but also makes debugging trickier
+@@ -43,8 +53,9 @@ android {
+             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+ 
+             dependencies {
+-                releaseImplementation project(':services:updates:githubUpdates')
+-                releaseImplementation project(':services:news:shatteredNews')
++                //no update checks: they would offer the official build, which can't install over this one
++                releaseImplementation project(':services:updates:debugUpdates')
++                releaseImplementation project(':services:news:debugNews')
+             }
+         }
+     }
+diff --git a/android/proguard-rules.pro b/android/proguard-rules.pro
+index 123ade1..42471b1 100644
+--- a/android/proguard-rules.pro
++++ b/android/proguard-rules.pro
+@@ -29,4 +29,6 @@
+ 
+ -keepclassmembers class com.badlogic.gdx.backends.android.AndroidInput* {
+     <init>(com.badlogic.gdx.Application, android.content.Context, java.lang.Object, com.badlogic.gdx.backends.android.AndroidApplicationConfiguration);
+-}
+\ No newline at end of file
++}
++# SPD God Mode: the mod menu finds the game's classes by name, and its own classes are kept whole
++-keep class com.spdcanvas.** { *; }
+diff --git a/android/src/main/java/com/shatteredpixel/shatteredpixeldungeon/android/AndroidLauncher.java b/android/src/main/java/com/shatteredpixel/shatteredpixeldungeon/android/AndroidLauncher.java
+index e9d32f9..f259cb8 100644
+--- a/android/src/main/java/com/shatteredpixel/shatteredpixeldungeon/android/AndroidLauncher.java
++++ b/android/src/main/java/com/shatteredpixel/shatteredpixeldungeon/android/AndroidLauncher.java
+@@ -168,6 +168,9 @@ public class AndroidLauncher extends AndroidApplication {
+ 		Button.longClick = ViewConfiguration.getLongPressTimeout()/1000f;
+ 		
+ 		initialize(new ShatteredPixelDungeon(support), config);
++
++		//SPD God Mode: the mod menu, drawn over the game
++		com.spdcanvas.Embedded.attach(this);
+ 		
+ 	}
+ 
+diff --git a/android/src/main/java/com/spdcanvas/Embedded.java b/android/src/main/java/com/spdcanvas/Embedded.java
+new file mode 100644
+index 0000000..18b5819
+--- /dev/null
++++ b/android/src/main/java/com/spdcanvas/Embedded.java
+@@ -0,0 +1,46 @@
++package com.spdcanvas;
++
++import android.app.Activity;
++import android.app.Application;
++import android.os.Bundle;
++import android.util.Log;
++
++/** Shows the SPD God Mode menu on top of the game, from the game's own launcher activity. */
++public final class Embedded {
++
++	private static ModMenu menu;
++	private static boolean callbacksAdded = false;
++
++	private Embedded() {}
++
++	public static void attach(Activity a) {
++		try {
++			GameLoader.useInjected(a.getClassLoader(), a.getPackageName());
++			if (menu != null) menu.detach();
++			menu = new ModMenu(a);
++			menu.attach();
++			if (!callbacksAdded) {
++				callbacksAdded = true;
++				a.getApplication().registerActivityLifecycleCallbacks(new Lifecycle());
++			}
++		} catch (Throwable t) {
++			//the game always comes first: if the menu fails, the game carries on without it
++			Log.e("SPDGodMode", "could not show the menu", t);
++		}
++	}
++
++	private static class Lifecycle implements Application.ActivityLifecycleCallbacks {
++		@Override public void onActivityResumed(Activity a) { if (menu != null && menu.isFor(a)) menu.onResume(); }
++		@Override public void onActivityPaused(Activity a) { if (menu != null && menu.isFor(a)) menu.onPause(); }
++		@Override public void onActivityDestroyed(Activity a) {
++			if (menu != null && menu.isFor(a)) {
++				menu.detach();
++				menu = null;
++			}
++		}
++		@Override public void onActivityCreated(Activity a, Bundle b) {}
++		@Override public void onActivityStarted(Activity a) {}
++		@Override public void onActivityStopped(Activity a) {}
++		@Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
++	}
++}
+diff --git a/android/src/main/java/com/spdcanvas/Fn.java b/android/src/main/java/com/spdcanvas/Fn.java
+new file mode 100644
+index 0000000..264f958
+--- /dev/null
++++ b/android/src/main/java/com/spdcanvas/Fn.java
+@@ -0,0 +1,6 @@
++package com.spdcanvas;
++
++/** A one-argument callback (java.util.function.Consumer needs Android 7, the game supports older). */
++public interface Fn<T> {
++	void accept(T value);
++}
+diff --git a/android/src/main/java/com/spdcanvas/GameApi.java b/android/src/main/java/com/spdcanvas/GameApi.java
+new file mode 100644
+index 0000000..7bfbfd7
+--- /dev/null
++++ b/android/src/main/java/com/spdcanvas/GameApi.java
+@@ -0,0 +1,394 @@
++package com.spdcanvas;
++
++import android.app.Activity;
++
++import java.lang.reflect.InvocationHandler;
++import java.lang.reflect.InvocationTargetException;
++import java.lang.reflect.Modifier;
++import java.lang.reflect.Proxy;
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Map;
++
++
++/**
++ * Everything the mod menu does to the game. All of it runs on the game's render thread, between
++ * frames, the same way the game changes its own state, so the game never sees a half-made change.
++ */
++public final class GameApi {
++
++	private GameApi() {}
++
++	private static final String P = "com.shatteredpixel.shatteredpixeldungeon.";
++	private static final String DUNGEON = P + "Dungeon";
++	private static final String GAME = "com.watabou.noosa.Game";
++	private static final String GAME_SCENE = P + "scenes.GameScene";
++
++	public interface Job {
++		/** @return a message for the player, or null */
++		String run() throws Exception;
++	}
++
++	/** A message for the player rather than a failure. */
++	public static class Notice extends Exception {
++		public Notice(String msg) { super(msg); }
++	}
++
++	/** Runs a job on the game's render thread, then hands its message (or error) to the UI thread. */
++	public static void run(Activity a, Job job, Fn<String> done) {
++		try {
++			Class<?> cb = Refl.cls("com.watabou.utils.Callback");
++			InvocationHandler h = (proxy, m, args) -> {
++				switch (m.getName()) {
++					case "call":
++						String msg;
++						try {
++							msg = job.run();
++						} catch (Throwable t) {
++							msg = describe(t);
++						}
++						final String result = msg;
++						if (done != null) a.runOnUiThread(() -> done.accept(result));
++						return null;
++					case "hashCode": return System.identityHashCode(proxy);
++					case "equals": return proxy == args[0];
++					case "toString": return "SPDCanvasJob";
++					default: return null;
++				}
++			};
++			Object callback = Proxy.newProxyInstance(GameLoader.loader, new Class[]{cb}, h);
++			Refl.scall(GAME, "runOnRenderThread", callback);
++		} catch (Throwable t) {
++			if (done != null) done.accept(describe(t));
++		}
++	}
++
++	public static String describe(Throwable t) {
++		while (t instanceof InvocationTargetException && t.getCause() != null) {
++			t = t.getCause();
++		}
++		if (t instanceof Notice) return t.getMessage();
++		return "Didn't work: " + t.getClass().getSimpleName() + (t.getMessage() != null ? " (" + t.getMessage() + ")" : "");
++	}
++
++	// ---- game state ----
++
++	/** The hero, when a game is being played. */
++	static Object hero() throws Exception {
++		Object scene = Refl.scall(GAME, "scene");
++		Object hero = Refl.sget(DUNGEON, "hero");
++		if (hero == null || scene == null || !Refl.cls(GAME_SCENE).isInstance(scene)) {
++			throw new Notice("Start or continue a game first.");
++		}
++		return hero;
++	}
++
++	static Object level() throws Exception {
++		return Refl.sget(DUNGEON, "level");
++	}
++
++	// ---- items ----
++
++	public static class Entry {
++		public final Class<?> cls;
++		public final String category;
++		public String name;
++		//sprite in sprites/items.png: index, and its rectangle as fractions of the sheet
++		public int image = -1;
++		public float left, top, right, bottom;
++
++		Entry(Class<?> cls, String category) {
++			this.cls = cls;
++			this.category = category;
++			this.name = prettyName(cls);
++		}
++	}
++
++	static String prettyName(Class<?> c) {
++		String n = c.getName();
++		n = n.substring(n.lastIndexOf('.') + 1).replace('$', ' ');
++		StringBuilder sb = new StringBuilder();
++		for (int i = 0; i < n.length(); i++) {
++			char ch = n.charAt(i);
++			if (i > 0 && Character.isUpperCase(ch) && n.charAt(i - 1) != ' ' && !Character.isUpperCase(n.charAt(i - 1))) sb.append(' ');
++			sb.append(ch);
++		}
++		return sb.toString().replace(" Of ", " of ").replace(" The ", " the ");
++	}
++
++	static String prettyCategory(String enumName) {
++		if (enumName.equals("WEP") || enumName.equals("WEAPON")) return "Weapon";
++		if (enumName.equals("MIS") || enumName.equals("MISSILE")) return "Thrown weapon";
++		String s = enumName.toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
++		return Character.toUpperCase(s.charAt(0)) + s.substring(1);
++	}
++
++	/** Every item the game can generate, plus exotic potions and scrolls and a few specials. */
++	public static List<Entry> catalog() throws Exception {
++		LinkedHashSet<Class<?>> seen = new LinkedHashSet<>();
++		List<Entry> out = new ArrayList<>();
++		Class<?> itemCls = Refl.cls(P + "items.Item");
++
++		for (Object cat : Refl.cls(P + "items.Generator$Category").getEnumConstants()) {
++			String name = ((Enum<?>) cat).name();
++			if (name.equals("GOLD")) continue;
++			Class<?>[] classes = (Class<?>[]) Refl.get(cat, "classes");
++			if (classes == null) continue;
++			for (Class<?> c : classes) add(out, seen, itemCls, c, prettyCategory(name.replaceAll("_T\\d$", "")));
++		}
++		for (String exo : new String[]{"items.potions.exotic.ExoticPotion", "items.scrolls.exotic.ExoticScroll"}) {
++			try {
++				Map<?, ?> map = (Map<?, ?>) Refl.sget(P + exo, "regToExo");
++				for (Object c : map.values()) add(out, seen, itemCls, (Class<?>) c, exo.contains("Potion") ? "Exotic potion" : "Exotic scroll");
++			} catch (Exception ignored) {
++			}
++		}
++		String[] extras = {
++				"items.bags.VelvetPouch", "items.bags.ScrollHolder", "items.bags.PotionBandolier", "items.bags.MagicalHolster",
++				"items.Ankh", "items.Stylus", "items.Torch", "items.Honeypot", "items.trinkets.TrinketCatalyst",
++				"items.potions.elixirs.ElixirOfMight", "items.potions.elixirs.ElixirOfAquaticRejuvenation",
++				"items.spells.MagicalInfusion", "items.spells.Alchemize"
++		};
++		for (String e : extras) {
++			try {
++				add(out, seen, itemCls, Refl.cls(P + e), "Other");
++			} catch (Exception ignored) {
++				//not in this version of the game
++			}
++		}
++		//each item's in-game name and sprite, read from a fresh copy of it
++		Object film = null;
++		try {
++			film = Refl.sget(P + "sprites.ItemSpriteSheet", "film");
++		} catch (Exception ignored) {
++		}
++		for (Entry e : out) {
++			Object item;
++			try {
++				item = e.cls.getDeclaredConstructor().newInstance();
++				e.image = Refl.getInt(item, "image");
++			} catch (Throwable t) {
++				continue; //keeps the class-based name and a blank slot
++			}
++			try {
++				if (film != null) {
++					Object r = Refl.call(film, "get", (Object) e.image);
++					if (r != null) {
++						e.left = ((Number) Refl.get(r, "left")).floatValue();
++						e.top = ((Number) Refl.get(r, "top")).floatValue();
++						e.right = ((Number) Refl.get(r, "right")).floatValue();
++						e.bottom = ((Number) Refl.get(r, "bottom")).floatValue();
++					}
++				}
++			} catch (Throwable ignored) {
++				//the menu falls back to the sprite's whole 16x16 cell
++			}
++			try {
++				Object name = Refl.call(item, "name");
++				if (name != null && !String.valueOf(name).isEmpty()) e.name = capitalize(String.valueOf(name));
++			} catch (Throwable ignored) {
++			}
++		}
++		return out;
++	}
++
++	static String capitalize(String s) {
++		return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
++	}
++
++	private static void add(List<Entry> out, LinkedHashSet<Class<?>> seen, Class<?> itemCls, Class<?> c, String cat) {
++		if (c == null || Modifier.isAbstract(c.getModifiers()) || !itemCls.isAssignableFrom(c) || !seen.add(c)) return;
++		out.add(new Entry(c, cat));
++	}
++
++	public static String give(Entry e, int upgrades, int amount) throws Exception {
++		Object hero = hero();
++		Object item = e.cls.getDeclaredConstructor().newInstance();
++		if (upgrades > 0 && (Boolean) Refl.call(item, "isUpgradable")) Refl.call(item, "upgrade", upgrades);
++		if (amount > 1 && (Boolean) Refl.get(item, "stackable")) Refl.call(item, "quantity", amount);
++		Refl.call(item, "identify");
++		String name = capitalize(String.valueOf(Refl.call(item, "name")));
++		if ((Boolean) Refl.call(item, "collect")) {
++			return "Added: " + name;
++		}
++		Object heap = Refl.call(level(), "drop", item, Refl.getInt(hero, "pos"));
++		try {
++			Object sprite = heap == null ? null : Refl.get(heap, "sprite");
++			if (sprite != null) Refl.call(sprite, "drop");
++		} catch (Exception ignored) {
++		}
++		return "Backpack full, dropped at your feet: " + name;
++	}
++
++	// ---- cheats ----
++
++	public static String heal() throws Exception {
++		Object hero = hero();
++		Refl.set(hero, "HP", Refl.getInt(hero, "HT"));
++		return "Healed to full.";
++	}
++
++	/** "No damage": the game's own invulnerability, kept on for as long as the toggle is. */
++	public static String noDamageTick(boolean on) throws Exception {
++		Object hero = hero();
++		Class<?> inv = Refl.cls(P + "actors.buffs.Invulnerability");
++		Object buff = Refl.call(hero, "buff", inv);
++		if (on) {
++			if (buff == null) Refl.scall(P + "actors.buffs.Buff", "affect", hero, inv, 1000000f);
++		} else if (buff != null && ((Number) Refl.call(buff, "cooldown")).floatValue() > 1000f) {
++			//only removes this toggle's long invulnerability, not a short one from the game (an ankh)
++			Refl.call(buff, "detach");
++		}
++		return null;
++	}
++
++	/** "Infinite health": health is put back to full a few times a second. */
++	public static String infiniteHealthTick() throws Exception {
++		Object hero = hero();
++		int ht = Refl.getInt(hero, "HT");
++		if (Refl.getInt(hero, "HP") < ht) Refl.set(hero, "HP", ht);
++		return null;
++	}
++
++	public static String addGold(int amount) throws Exception {
++		hero();
++		int now = (int) Math.max(0, Math.min(Integer.MAX_VALUE, (long) ((Number) Refl.sget(DUNGEON, "gold")).intValue() + amount));
++		Refl.sset(DUNGEON, "gold", now);
++		return "Gold: " + now + ".";
++	}
++
++	public static String addEnergy(int amount) throws Exception {
++		hero();
++		int now = (int) Math.max(0, Math.min(Integer.MAX_VALUE, (long) ((Number) Refl.sget(DUNGEON, "energy")).intValue() + amount));
++		Refl.sset(DUNGEON, "energy", now);
++		return "Alchemy energy: " + now + ".";
++	}
++
++	public static String levelUp(int levels) throws Exception {
++		Object hero = hero();
++		levels = Math.max(1, Math.min(levels, 100));
++		for (int i = 0; i < levels; i++) {
++			int need = (Integer) Refl.call(hero, "maxExp") - Refl.getInt(hero, "exp");
++			Refl.call(hero, "earnExp", Math.max(1, need), hero.getClass());
++		}
++		return "Now level " + Refl.getInt(hero, "lvl") + ".";
++	}
++
++	public static String addStrength(int amount) throws Exception {
++		Object hero = hero();
++		Refl.set(hero, "STR", Math.max(1, Refl.getInt(hero, "STR") + amount));
++		return "Strength is now " + Refl.getInt(hero, "STR") + ".";
++	}
++
++	public static String feed() throws Exception {
++		Object hero = hero();
++		Object hunger = Refl.call(hero, "buff", Refl.cls(P + "actors.buffs.Hunger"));
++		if (hunger == null) throw new Notice("Your hero isn't hungry.");
++		Refl.call(hunger, "satisfy", 450f);
++		return "Hunger filled.";
++	}
++
++	public static String identifyAll() throws Exception {
++		Object hero = hero();
++		int n = 0;
++		for (Object item : (Iterable<?>) Refl.get(hero, "belongings")) {
++			Refl.call(item, "identify");
++			n++;
++		}
++		return "Identified " + n + " items.";
++	}
++
++	// ---- map and travel ----
++
++	public static String revealMap() throws Exception {
++		hero();
++		Object level = level();
++		int length = (Integer) Refl.call(level, "length");
++		int[] map = (int[]) Refl.get(level, "map");
++		boolean[] mapped = (boolean[]) Refl.get(level, "mapped");
++		boolean[] discoverable = (boolean[]) Refl.get(level, "discoverable");
++		int[] flags = (int[]) Refl.sget(P + "levels.Terrain", "flags");
++		final int SECRET = 0x08; //Terrain.SECRET, a constant that release builds don't keep
++		int secrets = 0;
++		for (int i = 0; i < length; i++) {
++			if (!discoverable[i]) continue;
++			mapped[i] = true;
++			if ((flags[map[i]] & SECRET) != 0) {
++				Refl.call(level, "discover", i);
++				secrets++;
++			}
++		}
++		refreshMap();
++		return secrets == 0 ? "Map revealed." : "Map revealed, " + secrets + " secret spots found.";
++	}
++
++	public static String revealTraps() throws Exception {
++		hero();
++		Object traps = Refl.get(level(), "traps");
++		int n = 0;
++		for (Object trap : (Collection<?>) Refl.call(traps, "valueList")) {
++			if (!(Boolean) Refl.get(trap, "visible")) n++;
++			Refl.call(trap, "reveal");
++		}
++		refreshMap();
++		return n == 0 ? "No hidden traps on this floor." : "Revealed " + n + " hidden traps.";
++	}
++
++	private static void refreshMap() throws Exception {
++		Refl.scall(GAME_SCENE, "updateMap");
++		Refl.scall(GAME_SCENE, "updateFog");
++		Refl.scall(DUNGEON, "observe");
++	}
++
++	public static String travel(boolean down) throws Exception {
++		Object hero = hero();
++		Object level = level();
++		int depth = ((Number) Refl.sget(DUNGEON, "depth")).intValue();
++		if (!down && depth <= 1) throw new Notice("You're already on the first floor.");
++		Object type = Refl.enumValue(P + "levels.features.LevelTransition$Type", down ? "REGULAR_EXIT" : "REGULAR_ENTRANCE");
++		Object transition = Refl.call(level, "getTransition", type);
++		if (transition == null) throw new Notice("This floor has no stairs " + (down ? "down." : "up."));
++		//boss floors lock their stairs until the boss is beaten
++		if ((Boolean) Refl.get(level, "locked")) Refl.set(level, "locked", false);
++		if (!(Boolean) Refl.call(level, "activateTransition", hero, transition)) {
++			throw new Notice("The stairs can't be used right now.");
++		}
++		return null;
++	}
++
++	// ---- info overlay ----
++
++	public static String info() throws Exception {
++		Object hero;
++		try {
++			hero = hero();
++		} catch (Notice n) {
++			return null;
++		}
++		Object level = level();
++		StringBuilder sb = new StringBuilder();
++		sb.append("Floor ").append(Refl.sget(DUNGEON, "depth"))
++				.append("   HP ").append(Refl.getInt(hero, "HP")).append('/').append(Refl.getInt(hero, "HT"))
++				.append("   Gold ").append(Refl.sget(DUNGEON, "gold"));
++
++		boolean[] fov = (boolean[]) Refl.get(level, "heroFOV");
++		int hidden = 0;
++		for (Object trap : (Collection<?>) Refl.call(Refl.get(level, "traps"), "valueList")) {
++			if (!(Boolean) Refl.get(trap, "visible")) hidden++;
++		}
++		sb.append("\nHidden traps on floor: ").append(hidden);
++
++		int shown = 0;
++		for (Object mob : (Collection<?>) Refl.get(level, "mobs")) {
++			int pos = Refl.getInt(mob, "pos");
++			if (pos < 0 || pos >= fov.length || !fov[pos]) continue;
++			if (shown++ == 0) sb.append("\nIn sight:");
++			sb.append("\n  ").append(Refl.call(mob, "name")).append("  ")
++					.append(Refl.getInt(mob, "HP")).append('/').append(Refl.getInt(mob, "HT"));
++		}
++		if (shown == 0) sb.append("\nNo enemies in sight");
++		return sb.toString();
++	}
++}
+diff --git a/android/src/main/java/com/spdcanvas/GameLoader.java b/android/src/main/java/com/spdcanvas/GameLoader.java
+new file mode 100644
+index 0000000..a00317f
+--- /dev/null
++++ b/android/src/main/java/com/spdcanvas/GameLoader.java
+@@ -0,0 +1,22 @@
++package com.spdcanvas;
++
++/**
++ * The mod menu's link to the game's classes. In this build the menu is part of the game itself,
++ * so it simply uses the game's own class loader.
++ */
++public final class GameLoader {
++
++	public static final String[] PACKAGES = {
++			"com.shatteredpixel.shatteredpixeldungeon"
++	};
++
++	public static ClassLoader loader;
++	public static String pkg;
++
++	private GameLoader() {}
++
++	public static synchronized void useInjected(ClassLoader gameLoader, String packageName) {
++		loader = gameLoader;
++		pkg = packageName;
++	}
++}
+diff --git a/android/src/main/java/com/spdcanvas/ModMenu.java b/android/src/main/java/com/spdcanvas/ModMenu.java
+new file mode 100644
+index 0000000..2d590b2
+--- /dev/null
++++ b/android/src/main/java/com/spdcanvas/ModMenu.java
+@@ -0,0 +1,564 @@
++package com.spdcanvas;
++
++import android.annotation.SuppressLint;
++import android.app.Activity;
++import android.content.Context;
++import android.graphics.Bitmap;
++import android.graphics.drawable.ColorDrawable;
++import android.os.Handler;
++import android.os.Looper;
++import android.text.Editable;
++import android.text.InputType;
++import android.text.TextWatcher;
++import android.util.DisplayMetrics;
++import android.view.Gravity;
++import android.view.MotionEvent;
++import android.view.SurfaceView;
++import android.view.View;
++import android.view.ViewGroup;
++import android.view.inputmethod.EditorInfo;
++import android.view.inputmethod.InputMethodManager;
++import android.widget.EditText;
++import android.widget.FrameLayout;
++import android.widget.ImageView;
++import android.widget.LinearLayout;
++import android.widget.ScrollView;
++import android.widget.TextView;
++
++import java.util.List;
++import java.util.Locale;
++
++/**
++ * The overlay drawn on top of the game: a MOD button that opens a tabbed window styled like the
++ * game's own (its window frame, red buttons, tabs, checkboxes, pixel font and item sprites), plus
++ * an optional info box. Plain Android views over the game's surface; the game is not changed.
++ */
++public class ModMenu {
++
++	final Activity activity;
++	private final Handler handler = new Handler(Looper.getMainLooper());
++	private PixelArt art;
++	private int s; //screen pixels per game pixel
++
++	private FrameLayout layer;
++	private TextView fab, infoBox, toastView;
++	private LinearLayout wnd, tabRow;
++	private LinearLayout body;
++	private ScrollView scroll;
++	private int wndW, wndH; //in game pixels
++	private int tab = 0;
++
++	//settings that last while the launcher is open
++	private static boolean noDamage = false;
++	private static boolean infiniteHealth = false;
++	private static boolean showInfo = false;
++	private static int giveLevel = 0;
++	private static int giveAmount = 1;
++	private static String search = "";
++	private static String goldText = "1000", energyText = "100", levelText = "1", strText = "1";
++	private static List<GameApi.Entry> catalog;
++
++	private boolean resumed = true;
++
++	public ModMenu(Activity a) {
++		activity = a;
++	}
++
++	private int px(float gamePixels) {
++		return Math.round(gamePixels * s);
++	}
++
++	// ---- setup ----
++
++	@SuppressLint("ClickableViewAccessibility")
++	public void attach() {
++		ViewGroup content = activity.findViewById(android.R.id.content);
++		if (content == null) return;
++		art = new PixelArt(activity);
++		s = art.s;
++
++		//a full-screen layer that only takes touches on its own views, the rest reach the game
++		layer = new FrameLayout(activity);
++		content.addView(layer, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
++
++		infoBox = text("", 6, PixelArt.WHITE);
++		infoBox.setBackground(art.toast());
++		infoBox.setVisibility(View.GONE);
++		FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
++		ip.setMargins(px(2), px(24), px(2), 0);
++		layer.addView(infoBox, ip);
++
++		buildWindow();
++
++		toastView = text("", 7, PixelArt.WHITE);
++		toastView.setBackground(art.toast());
++		toastView.setGravity(Gravity.CENTER);
++		toastView.setVisibility(View.GONE);
++		FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
++		tp.setMargins(px(8), 0, px(8), px(40));
++		layer.addView(toastView, tp);
++
++		fab = text("MOD", 6, PixelArt.WHITE);
++		fab.setGravity(Gravity.CENTER);
++		fab.setBackground(art.redButton());
++		fab.setPadding(0, 0, 0, 0);
++		FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(px(22), px(16), Gravity.TOP | Gravity.START);
++		fp.setMargins(px(2), px(40), 0, 0);
++		layer.addView(fab, fp);
++		fab.setOnTouchListener(new FabDrag());
++		fab.setOnClickListener(v -> toggleWindow());
++
++		handler.post(ticker);
++	}
++
++	public void detach() {
++		handler.removeCallbacksAndMessages(null);
++		if (layer != null && layer.getParent() instanceof ViewGroup) {
++			((ViewGroup) layer.getParent()).removeView(layer);
++		}
++		layer = null;
++	}
++
++	public void onResume() { resumed = true; }
++
++	public boolean isFor(Activity a) { return activity == a; }
++
++	public void onPause() { resumed = false; }
++
++	private final Runnable ticker = new Runnable() {
++		@Override
++		public void run() {
++			if (layer == null) return;
++			if (resumed) {
++				//also turns "No damage" off in a game that was saved while it was on
++				final boolean nd = noDamage;
++				GameApi.run(activity, () -> GameApi.noDamageTick(nd), null);
++				if (infiniteHealth) GameApi.run(activity, GameApi::infiniteHealthTick, null);
++				if (showInfo) GameApi.run(activity, GameApi::info, text -> {
++					if (infoBox == null) return;
++					boolean ok = text != null && !text.startsWith("Didn't work");
++					infoBox.setVisibility(ok ? View.VISIBLE : View.GONE);
++					if (ok) infoBox.setText(text);
++				});
++			}
++			handler.postDelayed(this, 300);
++		}
++	};
++
++	private final Runnable hideToast = () -> { if (toastView != null) toastView.setVisibility(View.GONE); };
++
++	/** A message in the game's toast style. */
++	private void toast(String msg) {
++		if (msg == null || msg.isEmpty() || toastView == null) return;
++		toastView.setText(msg);
++		toastView.setVisibility(View.VISIBLE);
++		toastView.bringToFront();
++		handler.removeCallbacks(hideToast);
++		handler.postDelayed(hideToast, 2500);
++	}
++
++	/** Moves the MOD button when dragged, opens or closes the window when tapped. */
++	private class FabDrag implements View.OnTouchListener {
++		float downX, downY, startX, startY;
++		boolean moved;
++
++		@Override
++		public boolean onTouch(View v, MotionEvent e) {
++			switch (e.getActionMasked()) {
++				case MotionEvent.ACTION_DOWN:
++					downX = e.getRawX(); downY = e.getRawY();
++					startX = v.getTranslationX(); startY = v.getTranslationY();
++					moved = false;
++					return true;
++				case MotionEvent.ACTION_MOVE:
++					float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
++					if (Math.abs(dx) + Math.abs(dy) > px(3)) moved = true;
++					if (moved) {
++						v.setTranslationX(clamp(startX + dx, -px(2), layer.getWidth() - px(24)));
++						v.setTranslationY(clamp(startY + dy, -px(40), layer.getHeight() - px(56)));
++					}
++					return true;
++				case MotionEvent.ACTION_UP:
++					if (!moved) v.performClick();
++					return true;
++			}
++			return false;
++		}
++	}
++
++	private static float clamp(float v, float lo, float hi) {
++		return Math.max(lo, Math.min(hi, v));
++	}
++
++	// ---- window, like the game's tabbed windows ----
++
++	private void buildWindow() {
++		DisplayMetrics dm = activity.getResources().getDisplayMetrics();
++		int screenW = dm.widthPixels / s, screenH = dm.heightPixels / s;
++		boolean landscape = screenW > screenH;
++		wndW = Math.min(screenW - 8, landscape ? 220 : 150);
++		wndH = Math.min(screenH - 40, landscape ? 170 : 260);
++
++		wnd = new LinearLayout(activity);
++		wnd.setOrientation(LinearLayout.VERTICAL);
++		wnd.setVisibility(View.GONE);
++		wnd.setClickable(true); //taps on the window never reach the game
++
++		LinearLayout window = new LinearLayout(activity);
++		window.setOrientation(LinearLayout.VERTICAL);
++		window.setBackground(art.window());
++
++		LinearLayout head = new LinearLayout(activity);
++		head.setGravity(Gravity.CENTER_VERTICAL);
++		TextView title = text("SPD God Mode", 9, PixelArt.TITLE);
++		head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
++		TextView close = redButton("X", v -> toggleWindow());
++		head.addView(close, new LinearLayout.LayoutParams(px(14), px(14)));
++		LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
++		hp.setMargins(0, 0, 0, px(3));
++		window.addView(head, hp);
++
++		scroll = new ScrollView(activity);
++		scroll.setVerticalScrollBarEnabled(false);
++		body = new LinearLayout(activity);
++		body.setOrientation(LinearLayout.VERTICAL);
++		scroll.addView(body);
++		window.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
++		wnd.addView(window, new LinearLayout.LayoutParams(px(wndW), px(wndH)));
++
++		//tabs hang under the window, as in the game
++		tabRow = new LinearLayout(activity);
++		wnd.addView(tabRow, new LinearLayout.LayoutParams(px(wndW), ViewGroup.LayoutParams.WRAP_CONTENT));
++
++		layer.addView(wnd, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
++		showTab(0);
++	}
++
++	private void buildTabs() {
++		tabRow.removeAllViews();
++		String[] names = {"Items", "Cheats", "Map", "Info"};
++		for (int i = 0; i < names.length; i++) {
++			final int idx = i;
++			TextView t = text(names[i], 7, i == tab ? PixelArt.TITLE : PixelArt.WHITE);
++			t.setGravity(Gravity.CENTER);
++			t.setBackground(i == tab ? art.tabSelected() : art.tabUnselected());
++			//the tab art's margins are for stretching, not for the text inside it
++			t.setPadding(px(3), px(i == tab ? 3 : 1), px(3), px(1));
++			t.setOnClickListener(v -> showTab(idx));
++			LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(i == tab ? 18 : 15), 1);
++			lp.setMargins(i == 0 ? px(3) : px(1), -px(3), i == names.length - 1 ? px(3) : 0, 0);
++			tabRow.addView(t, lp);
++		}
++	}
++
++	private void toggleWindow() {
++		boolean open = wnd.getVisibility() != View.VISIBLE;
++		wnd.setVisibility(open ? View.VISIBLE : View.GONE);
++		if (open) {
++			wnd.bringToFront();
++			toastView.bringToFront();
++			showTab(tab);
++		} else {
++			hideKeyboard();
++		}
++	}
++
++	private void hideKeyboard() {
++		InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
++		if (imm != null && layer != null) imm.hideSoftInputFromWindow(layer.getWindowToken(), 0);
++		View f = activity.getCurrentFocus();
++		if (f != null) f.clearFocus();
++		//give keyboard focus back to the game's view, so it hears keys and the back button again
++		ViewGroup content = activity.findViewById(android.R.id.content);
++		if (content != null) {
++			for (int i = 0; i < content.getChildCount(); i++) {
++				View c = content.getChildAt(i);
++				if (c instanceof SurfaceView) c.requestFocus();
++			}
++		}
++	}
++
++	private void showTab(int idx) {
++		tab = idx;
++		buildTabs();
++		body.removeAllViews();
++		scroll.scrollTo(0, 0);
++		switch (idx) {
++			case 0: itemsTab(); break;
++			case 1: cheatsTab(); break;
++			case 2: mapTab(); break;
++			case 3: infoTab(); break;
++		}
++	}
++
++	// ---- widgets in the game's style ----
++
++	private TextView text(String str, int size, int color) {
++		TextView t = new TextView(activity);
++		t.setText(str);
++		art.style(t, size, color);
++		return t;
++	}
++
++	private TextView redButton(String str, View.OnClickListener l) {
++		TextView b = text(str, 8, PixelArt.WHITE);
++		b.setGravity(Gravity.CENTER);
++		b.setBackground(art.redButton());
++		b.setPadding(px(4), px(3), px(4), px(3));
++		b.setMinHeight(px(16));
++		b.setOnClickListener(l);
++		return b;
++	}
++
++	/** A red button with the game's checkbox icon, like the game's settings toggles. */
++	private View checkBox(String str, boolean on, Fn<Boolean> changed) {
++		LinearLayout row = new LinearLayout(activity);
++		row.setGravity(Gravity.CENTER_VERTICAL);
++		row.setBackground(art.redButton());
++		row.setPadding(px(4), px(2), px(4), px(2));
++		row.setMinimumHeight(px(18));
++		row.addView(text(str, 8, PixelArt.WHITE), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
++		ImageView box = new ImageView(activity);
++		box.setImageDrawable(on ? art.checked() : art.unchecked());
++		row.addView(box, new LinearLayout.LayoutParams(px(12), px(12)));
++		final boolean[] state = {on};
++		row.setOnClickListener(v -> {
++			state[0] = !state[0];
++			box.setImageDrawable(state[0] ? art.checked() : art.unchecked());
++			changed.accept(state[0]);
++		});
++		return row;
++	}
++
++	private EditText numberField(String value, Fn<String> changed) {
++		EditText f = new EditText(activity);
++		art.style(f, 8, PixelArt.WHITE);
++		f.setText(value);
++		f.setSingleLine(true);
++		f.setGravity(Gravity.CENTER);
++		f.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
++		f.setImeOptions(EditorInfo.IME_ACTION_DONE);
++		f.setSelectAllOnFocus(true);
++		f.setBackground(art.toast());
++		f.setPadding(px(3), px(2), px(3), px(2));
++		f.addTextChangedListener(watcher(changed));
++		return f;
++	}
++
++	private static TextWatcher watcher(Fn<String> changed) {
++		return new TextWatcher() {
++			@Override public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
++			@Override public void onTextChanged(CharSequence c, int a, int b, int d) {}
++			@Override public void afterTextChanged(Editable e) { changed.accept(e.toString()); }
++		};
++	}
++
++	private void add(View v, int topMargin) {
++		LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
++		lp.setMargins(0, px(topMargin), 0, 0);
++		body.addView(v, lp);
++	}
++
++	private void section(String str) {
++		add(text(str, 8, PixelArt.TITLE), 5);
++	}
++
++	private void note(String str) {
++		add(text(str, 6, PixelArt.GREY), 2);
++	}
++
++	/** A button that runs a game action and shows its result. */
++	private void action(String str, GameApi.Job job) {
++		add(redButton(str, v -> GameApi.run(activity, job, this::toast)), 2);
++	}
++
++	private interface Amount { String run(int n) throws Exception; }
++
++	/** "Label [amount] [button]": the player types the amount. */
++	private void amountRow(String label, String value, Fn<String> keep, String button, Amount job) {
++		LinearLayout row = new LinearLayout(activity);
++		row.setGravity(Gravity.CENTER_VERTICAL);
++		row.addView(text(label, 8, PixelArt.WHITE), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
++		EditText field = numberField(value, keep);
++		LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(px(40), px(16));
++		fp.setMargins(px(2), 0, px(2), 0);
++		row.addView(field, fp);
++		row.addView(redButton(button, v -> {
++			int n;
++			try {
++				n = Integer.parseInt(field.getText().toString().trim());
++			} catch (NumberFormatException e) {
++				toast("Type a number first.");
++				return;
++			}
++			hideKeyboard();
++			GameApi.run(activity, () -> job.run(n), this::toast);
++		}), new LinearLayout.LayoutParams(px(34), ViewGroup.LayoutParams.WRAP_CONTENT));
++		add(row, 3);
++	}
++
++	private interface IntSetter { void set(int v); }
++
++	/** "Label  [-] value [+]". */
++	private View stepper(String name, int value, int min, int max, String prefix, IntSetter setter) {
++		LinearLayout row = new LinearLayout(activity);
++		row.setGravity(Gravity.CENTER_VERTICAL);
++		row.addView(text(name, 8, PixelArt.WHITE), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
++		final int[] v = {value};
++		TextView shown = text(prefix + value, 8, PixelArt.TITLE);
++		shown.setGravity(Gravity.CENTER);
++		TextView minus = redButton("-", x -> { v[0] = Math.max(min, v[0] - 1); shown.setText(prefix + v[0]); setter.set(v[0]); });
++		TextView plus = redButton("+", x -> { v[0] = Math.min(max, v[0] + 1); shown.setText(prefix + v[0]); setter.set(v[0]); });
++		row.addView(minus, new LinearLayout.LayoutParams(px(16), px(16)));
++		row.addView(shown, new LinearLayout.LayoutParams(px(22), ViewGroup.LayoutParams.WRAP_CONTENT));
++		row.addView(plus, new LinearLayout.LayoutParams(px(16), px(16)));
++		return row;
++	}
++
++	// ---- Items: every item as a sprite, like the backpack ----
++
++	private LinearLayout itemGrid;
++	private static final int SLOT = 21; //game pixels, a backpack slot is a little bigger
++
++	private void itemsTab() {
++		EditText field = new EditText(activity);
++		art.style(field, 8, PixelArt.WHITE);
++		field.setHint("Search");
++		field.setHintTextColor(PixelArt.GREY);
++		field.setText(search);
++		field.setSingleLine(true);
++		field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
++		field.setImeOptions(EditorInfo.IME_ACTION_DONE);
++		field.setBackground(art.toast());
++		field.setPadding(px(4), px(3), px(4), px(3));
++		field.addTextChangedListener(watcher(str -> { search = str; fillItems(); }));
++		add(field, 0);
++		add(stepper("Upgrade", giveLevel, 0, 15, "+", v -> giveLevel = v), 3);
++		add(stepper("Amount", giveAmount, 1, 99, "", v -> giveAmount = v), 2);
++		note("Tap an item to put it in your backpack. Hold it to see its name.");
++
++		itemGrid = new LinearLayout(activity);
++		itemGrid.setOrientation(LinearLayout.VERTICAL);
++		add(itemGrid, 2);
++
++		if (catalog == null) {
++			itemGrid.addView(text("Loading items...", 7, PixelArt.GREY));
++			GameApi.run(activity, () -> {
++				catalog = GameApi.catalog();
++				return null;
++			}, msg -> {
++				if (msg != null) toast(msg);
++				fillItems();
++			});
++		} else {
++			fillItems();
++		}
++	}
++
++	private void fillItems() {
++		if (itemGrid == null) return;
++		itemGrid.removeAllViews();
++		if (catalog == null) return;
++		String q = search.trim().toLowerCase(Locale.ROOT);
++		int inner = wndW - 12; //inside the window frame
++		int cols = Math.max(1, inner / SLOT);
++		String cat = null;
++		LinearLayout row = null;
++		int inRow = 0, shown = 0;
++		for (GameApi.Entry e : catalog) {
++			if (!q.isEmpty() && !e.name.toLowerCase(Locale.ROOT).contains(q) && !e.category.toLowerCase(Locale.ROOT).contains(q)) continue;
++			if (!e.category.equals(cat)) {
++				cat = e.category;
++				TextView h = text(cat, 7, PixelArt.TITLE);
++				h.setPadding(0, px(4), 0, px(2));
++				itemGrid.addView(h);
++				row = null;
++			}
++			if (row == null || inRow == cols) {
++				row = new LinearLayout(activity);
++				itemGrid.addView(row);
++				inRow = 0;
++			}
++			row.addView(slot(e), new LinearLayout.LayoutParams(px(SLOT - 1), px(SLOT - 1)));
++			View gap = new View(activity);
++			row.addView(gap, new LinearLayout.LayoutParams(px(1), px(SLOT - 1)));
++			inRow++;
++			shown++;
++			if (inRow == cols) {
++				View vgap = new View(activity);
++				itemGrid.addView(vgap, new LinearLayout.LayoutParams(1, px(1)));
++			}
++		}
++		if (shown == 0) itemGrid.addView(text("No items match.", 7, PixelArt.GREY));
++	}
++
++	private View slot(GameApi.Entry e) {
++		FrameLayout slot = new FrameLayout(activity);
++		slot.setBackground(new ColorDrawable(PixelArt.SLOT));
++		Bitmap sprite = art.sprite(e);
++		if (sprite != null) {
++			ImageView img = new ImageView(activity);
++			img.setImageBitmap(sprite);
++			img.setScaleType(ImageView.ScaleType.CENTER);
++			slot.addView(img, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
++		} else {
++			TextView t = text(e.name.substring(0, 1), 8, PixelArt.WHITE);
++			t.setGravity(Gravity.CENTER);
++			slot.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
++		}
++		slot.setContentDescription(e.name);
++		slot.setOnClickListener(v -> {
++			v.animate().cancel();
++			v.setAlpha(0.5f);
++			v.animate().alpha(1f).setDuration(200).start();
++			GameApi.run(activity, () -> GameApi.give(e, giveLevel, giveAmount), this::toast);
++		});
++		slot.setOnLongClickListener(v -> { toast(e.name); return true; });
++		return slot;
++	}
++
++	// ---- Cheats ----
++
++	private void cheatsTab() {
++		add(checkBox("No damage", noDamage, on -> noDamage = on), 0);
++		add(checkBox("Infinite health", infiniteHealth, on -> {
++			infiniteHealth = on;
++			if (on) GameApi.run(activity, GameApi::infiniteHealthTick, null);
++		}), 2);
++		note("No damage: nothing can hurt you (a golden glow). Infinite health: health refills to full all the time.");
++
++		section("Hero");
++		amountRow("Levels", levelText, t -> levelText = t, "Add", GameApi::levelUp);
++		amountRow("Strength", strText, t -> strText = t, "Add", GameApi::addStrength);
++		action("Heal to full", GameApi::heal);
++		action("Fill hunger", GameApi::feed);
++		action("Identify everything you carry", GameApi::identifyAll);
++
++		section("Resources");
++		amountRow("Gold", goldText, t -> goldText = t, "Add", GameApi::addGold);
++		amountRow("Alchemy energy", energyText, t -> energyText = t, "Add", GameApi::addEnergy);
++	}
++
++	// ---- Map ----
++
++	private void mapTab() {
++		section("This floor");
++		action("Reveal the whole map", GameApi::revealMap);
++		note("Also finds secret doors.");
++		action("Reveal hidden traps", GameApi::revealTraps);
++		section("Travel");
++		action("Go down a floor", () -> GameApi.travel(true));
++		action("Go up a floor", () -> GameApi.travel(false));
++		note("Uses the floor's stairs from wherever you stand. On a boss floor, going down skips the boss.");
++	}
++
++	// ---- Info ----
++
++	private void infoTab() {
++		add(checkBox("Info overlay", showInfo, on -> {
++			showInfo = on;
++			if (!on && infoBox != null) infoBox.setVisibility(View.GONE);
++		}), 0);
++		note("A box in the top corner: your floor, health and gold, how many traps are still hidden, and the health of every enemy in sight.");
++	}
++}
+diff --git a/android/src/main/java/com/spdcanvas/PixelArt.java b/android/src/main/java/com/spdcanvas/PixelArt.java
+new file mode 100644
+index 0000000..a4002ca
+--- /dev/null
++++ b/android/src/main/java/com/spdcanvas/PixelArt.java
+@@ -0,0 +1,173 @@
++package com.spdcanvas;
++
++import android.app.Activity;
++import android.graphics.Bitmap;
++import android.graphics.BitmapFactory;
++import android.graphics.Canvas;
++import android.graphics.ColorFilter;
++import android.graphics.Paint;
++import android.graphics.PixelFormat;
++import android.graphics.Rect;
++import android.graphics.Typeface;
++import android.graphics.drawable.BitmapDrawable;
++import android.graphics.drawable.Drawable;
++import android.util.SparseArray;
++import android.widget.TextView;
++
++import java.io.InputStream;
++
++/**
++ * The game's own interface art, read from the installed game: window frames, buttons, tabs and
++ * checkboxes (interfaces/chrome.png and icons.png), item sprites (sprites/items.png) and the pixel
++ * font. Everything is scaled up by whole pixels without smoothing, like the game draws it.
++ */
++public final class PixelArt {
++
++	//the game's text colours
++	public static final int WHITE = 0xFFFFFFFF;
++	public static final int TITLE = 0xFFFFFF44; //Window.TITLE_COLOR
++	public static final int GREY = 0xFFB4B4B4;
++	public static final int SLOT = 0x9953564D;   //InventorySlot.NORMAL
++
++	public final int s; //screen pixels per game pixel
++	public final Typeface font;
++	private Bitmap chrome, icons, items;
++	private final SparseArray<Bitmap> sprites = new SparseArray<>();
++
++	PixelArt(Activity a) {
++		s = zoom(a);
++		Typeface f = null;
++		try {
++			f = Typeface.createFromAsset(a.getAssets(), "fonts/pixel_font.ttf");
++		} catch (Exception ignored) {
++		}
++		font = f != null ? f : Typeface.MONOSPACE;
++		chrome = load(a, "interfaces/chrome.png");
++		icons = load(a, "interfaces/icons.png");
++		items = load(a, "sprites/items.png");
++	}
++
++	/** The same interface scale the game picks (PixelScene), so the menu matches the game's own windows. */
++	private static int zoom(Activity a) {
++		try {
++			int z = ((Number) Refl.sget("com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene", "defaultZoom")).intValue();
++			if (z >= 2) return z;
++		} catch (Throwable ignored) {
++		}
++		android.util.DisplayMetrics dm = a.getResources().getDisplayMetrics();
++		int w = Math.min(dm.widthPixels, dm.heightPixels), h = Math.max(dm.widthPixels, dm.heightPixels);
++		int max = Math.max(2, (int) Math.min(w / 135f, h / 225f));
++		return Math.max(2, Math.min(max, (int) Math.ceil(dm.density * 2.5f)));
++	}
++
++	private static Bitmap load(Activity a, String path) {
++		BitmapFactory.Options o = new BitmapFactory.Options();
++		o.inScaled = false;
++		try (InputStream in = a.getAssets().open(path)) {
++			return BitmapFactory.decodeStream(in, null, o);
++		} catch (Exception e) {
++			return null;
++		}
++	}
++
++	// ---- text ----
++
++	/** Game text: the pixel font at a game size (6 small, 7 normal, 9 titles), crisp. */
++	public void style(TextView t, int size, int color) {
++		t.setTypeface(font);
++		t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * s * 1.15f);
++		t.setTextColor(color);
++		t.getPaint().setAntiAlias(false);
++		t.setIncludeFontPadding(false);
++		t.setLineSpacing(s, 1f);
++	}
++
++	// ---- chrome (Chrome.Type in the game) ----
++
++	public Drawable window()        { return nine(chrome, 0, 0, 20, 20, 6, 6, 6, 6); }
++	public Drawable toast()         { return nine(chrome, 20, 9, 9, 9, 4, 4, 4, 4); } //TOAST_TR
++	public Drawable redButton()     { return nine(chrome, 38, 0, 6, 6, 2, 2, 2, 2); }
++	public Drawable greyButton()    { return nine(chrome, 38, 6, 6, 6, 2, 2, 2, 2); }
++	public Drawable tabSelected()   { return nine(chrome, 65, 22, 8, 13, 3, 7, 3, 5); }
++	public Drawable tabUnselected() { return nine(chrome, 75, 22, 8, 13, 3, 7, 3, 5); }
++
++	public Drawable checked()   { return region(icons, 64, 32, 12, 12); }
++	public Drawable unchecked() { return region(icons, 48, 32, 12, 12); }
++
++	private Drawable nine(Bitmap b, int x, int y, int w, int h, int l, int t, int r, int bm) {
++		if (b == null) return new android.graphics.drawable.ColorDrawable(0xFF2A2A2A);
++		return new NinePatch(b, x, y, w, h, l, t, r, bm, s);
++	}
++
++	private Drawable region(Bitmap b, int x, int y, int w, int h) {
++		if (b == null) return new android.graphics.drawable.ColorDrawable(0);
++		Bitmap cut = Bitmap.createBitmap(b, x, y, w, h);
++		BitmapDrawable d = new BitmapDrawable(null, Bitmap.createScaledBitmap(cut, w * s, h * s, false));
++		d.setFilterBitmap(false);
++		return d;
++	}
++
++	/** An item's sprite, cut from the sheet and scaled up. Null if it has none. */
++	public Bitmap sprite(GameApi.Entry e) {
++		if (items == null || e.image < 0) return null;
++		Bitmap cached = sprites.get(e.image);
++		if (cached != null) return cached;
++		int x, y, w, h;
++		if (e.right > e.left && e.bottom > e.top) {
++			x = Math.round(e.left * items.getWidth());
++			y = Math.round(e.top * items.getHeight());
++			w = Math.round((e.right - e.left) * items.getWidth());
++			h = Math.round((e.bottom - e.top) * items.getHeight());
++		} else {
++			x = (e.image % 16) * 16; //ItemSpriteSheet: 16 sprites of 16x16 per row
++			y = (e.image / 16) * 16;
++			w = h = 16;
++		}
++		if (w <= 0 || h <= 0 || x + w > items.getWidth() || y + h > items.getHeight()) return null;
++		Bitmap out = Bitmap.createScaledBitmap(Bitmap.createBitmap(items, x, y, w, h), w * s, h * s, false);
++		sprites.put(e.image, out);
++		return out;
++	}
++
++	/** A nine-patch from a region of a sheet: corners kept, edges and middle stretched, by whole pixels. */
++	static final class NinePatch extends Drawable {
++		private final Bitmap b;
++		private final int x, y, w, h, l, t, r, bm, s;
++		private final Paint paint = new Paint();
++		private final Rect src = new Rect(), dst = new Rect();
++
++		NinePatch(Bitmap b, int x, int y, int w, int h, int l, int t, int r, int bm, int s) {
++			this.b = b; this.x = x; this.y = y; this.w = w; this.h = h;
++			this.l = l; this.t = t; this.r = r; this.bm = bm; this.s = s;
++			paint.setFilterBitmap(false);
++			paint.setAntiAlias(false);
++		}
++
++		@Override
++		public void draw(Canvas c) {
++			Rect d = getBounds();
++			int[] sx = {x, x + l, x + w - r, x + w};
++			int[] sy = {y, y + t, y + h - bm, y + h};
++			int[] dx = {d.left, d.left + l * s, d.right - r * s, d.right};
++			int[] dy = {d.top, d.top + t * s, d.bottom - bm * s, d.bottom};
++			for (int i = 0; i < 3; i++) {
++				for (int j = 0; j < 3; j++) {
++					if (sx[i + 1] <= sx[i] || sy[j + 1] <= sy[j] || dx[i + 1] <= dx[i] || dy[j + 1] <= dy[j]) continue;
++					src.set(sx[i], sy[j], sx[i + 1], sy[j + 1]);
++					dst.set(dx[i], dy[j], dx[i + 1], dy[j + 1]);
++					c.drawBitmap(b, src, dst, paint);
++				}
++			}
++		}
++
++		@Override
++		public boolean getPadding(Rect padding) {
++			padding.set(l * s, t * s, r * s, bm * s);
++			return true;
++		}
++
++		@Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
++		@Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
++		@Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
++	}
++}
+diff --git a/android/src/main/java/com/spdcanvas/Refl.java b/android/src/main/java/com/spdcanvas/Refl.java
+new file mode 100644
+index 0000000..652c2ef
+--- /dev/null
++++ b/android/src/main/java/com/spdcanvas/Refl.java
+@@ -0,0 +1,110 @@
++package com.spdcanvas;
++
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.lang.reflect.Modifier;
++import java.util.HashMap;
++
++/**
++ * Small reflection helpers for reaching the game's classes, which live in the game's own class
++ * loader. Shattered Pixel Dungeon keeps its class and member names in release builds, so they can
++ * be looked up by name.
++ */
++public final class Refl {
++
++	private Refl() {}
++
++	private static final HashMap<String, Class<?>> classes = new HashMap<>();
++
++	public static Class<?> cls(String name) throws ClassNotFoundException {
++		Class<?> c = classes.get(name);
++		if (c == null) {
++			c = Class.forName(name, true, GameLoader.loader);
++			classes.put(name, c);
++		}
++		return c;
++	}
++
++	private static Field field(Class<?> c, String name) throws NoSuchFieldException {
++		for (Class<?> k = c; k != null; k = k.getSuperclass()) {
++			try {
++				Field f = k.getDeclaredField(name);
++				f.setAccessible(true);
++				return f;
++			} catch (NoSuchFieldException ignored) {
++			}
++		}
++		throw new NoSuchFieldException(c.getName() + "." + name);
++	}
++
++	public static Object get(Object o, String name) throws Exception {
++		return field(o.getClass(), name).get(o);
++	}
++
++	public static void set(Object o, String name, Object value) throws Exception {
++		field(o.getClass(), name).set(o, value);
++	}
++
++	public static int getInt(Object o, String name) throws Exception {
++		return ((Number) get(o, name)).intValue();
++	}
++
++	public static Object sget(String cls, String name) throws Exception {
++		return field(cls(cls), name).get(null);
++	}
++
++	public static void sset(String cls, String name, Object value) throws Exception {
++		field(cls(cls), name).set(null, value);
++	}
++
++	private static Class<?> box(Class<?> p) {
++		if (!p.isPrimitive()) return p;
++		if (p == int.class) return Integer.class;
++		if (p == float.class) return Float.class;
++		if (p == boolean.class) return Boolean.class;
++		if (p == long.class) return Long.class;
++		if (p == double.class) return Double.class;
++		if (p == short.class) return Short.class;
++		if (p == byte.class) return Byte.class;
++		if (p == char.class) return Character.class;
++		return p;
++	}
++
++	private static Method method(Class<?> c, String name, Object[] args, boolean wantStatic) throws NoSuchMethodException {
++		for (Class<?> k = c; k != null; k = k.getSuperclass()) {
++			search:
++			for (Method m : k.getDeclaredMethods()) {
++				if (!m.getName().equals(name) || m.getParameterTypes().length != args.length) continue;
++				if (wantStatic != Modifier.isStatic(m.getModifiers())) continue;
++				Class<?>[] p = m.getParameterTypes();
++				for (int i = 0; i < p.length; i++) {
++					if (args[i] == null) {
++						if (p[i].isPrimitive()) continue search;
++					} else if (!box(p[i]).isInstance(args[i])) {
++						continue search;
++					}
++				}
++				m.setAccessible(true);
++				return m;
++			}
++		}
++		throw new NoSuchMethodException(c.getName() + "." + name + " with " + args.length + " arguments");
++	}
++
++	/** Calls an instance method, picking the overload that matches the arguments. */
++	public static Object call(Object o, String name, Object... args) throws Exception {
++		return method(o.getClass(), name, args, false).invoke(o, args);
++	}
++
++	/** Calls a static method. */
++	public static Object scall(String cls, String name, Object... args) throws Exception {
++		return method(cls(cls), name, args, true).invoke(null, args);
++	}
++
++	public static Object enumValue(String cls, String name) throws Exception {
++		for (Object e : cls(cls).getEnumConstants()) {
++			if (((Enum<?>) e).name().equals(name)) return e;
++		}
++		throw new NoSuchFieldException(cls + "." + name);
++	}
++}
+diff --git a/settings.gradle b/settings.gradle
+index 579157a..d3bbc8f 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -4,8 +4,8 @@ include ':core'
+ 
+ //platform modules
+ include ':android'
+-include ':ios'
+-include ':desktop'
++//include ':ios'
++//include ':desktop'
+ 
+ //service modules
+ include ':services'

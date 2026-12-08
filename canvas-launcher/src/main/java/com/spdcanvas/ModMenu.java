@@ -311,7 +311,7 @@ public class ModMenu {
 	}
 
 	/** A red button with the game's checkbox icon, like the game's settings toggles. */
-	private View checkBox(String str, boolean on, java.util.function.Consumer<Boolean> changed) {
+	private View checkBox(String str, boolean on, Fn<Boolean> changed) {
 		LinearLayout row = new LinearLayout(activity);
 		row.setGravity(Gravity.CENTER_VERTICAL);
 		row.setBackground(art.redButton());
@@ -330,7 +330,7 @@ public class ModMenu {
 		return row;
 	}
 
-	private EditText numberField(String value, java.util.function.Consumer<String> changed) {
+	private EditText numberField(String value, Fn<String> changed) {
 		EditText f = new EditText(activity);
 		art.style(f, 8, PixelArt.WHITE);
 		f.setText(value);
@@ -345,7 +345,7 @@ public class ModMenu {
 		return f;
 	}
 
-	private static TextWatcher watcher(java.util.function.Consumer<String> changed) {
+	private static TextWatcher watcher(Fn<String> changed) {
 		return new TextWatcher() {
 			@Override public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
 			@Override public void onTextChanged(CharSequence c, int a, int b, int d) {}
@@ -375,7 +375,7 @@ public class ModMenu {
 	private interface Amount { String run(int n) throws Exception; }
 
 	/** "Label [amount] [button]": the player types the amount. */
-	private void amountRow(String label, String value, java.util.function.Consumer<String> keep, String button, Amount job) {
+	private void amountRow(String label, String value, Fn<String> keep, String button, Amount job) {
 		LinearLayout row = new LinearLayout(activity);
 		row.setGravity(Gravity.CENTER_VERTICAL);
 		row.addView(text(label, 8, PixelArt.WHITE), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));

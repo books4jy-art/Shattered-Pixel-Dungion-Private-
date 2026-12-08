@@ -11,7 +11,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
+
 
 /**
  * Everything the mod menu does to the game. All of it runs on the game's render thread, between
@@ -37,7 +37,7 @@ public final class GameApi {
 	}
 
 	/** Runs a job on the game's render thread, then hands its message (or error) to the UI thread. */
-	public static void run(Activity a, Job job, Consumer<String> done) {
+	public static void run(Activity a, Job job, Fn<String> done) {
 		try {
 			Class<?> cb = Refl.cls("com.watabou.utils.Callback");
 			InvocationHandler h = (proxy, m, args) -> {
