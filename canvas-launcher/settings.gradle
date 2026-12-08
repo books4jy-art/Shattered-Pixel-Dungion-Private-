@@ -1,0 +1,3 @@
+//SPD Canvas: a launcher that runs the installed Shattered Pixel Dungeon app with a mod menu on top.
+// This is a separate Gradle build from the game itself; build it with ../gradlew -p canvas-launcher
+rootProject.name = 'spd-canvas'
