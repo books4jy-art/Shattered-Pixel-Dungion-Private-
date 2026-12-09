@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invulnerability;
@@ -19,6 +20,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bee;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultLaser;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultSentry;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
@@ -29,6 +33,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotio
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
+import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.builders.FigureEightBuilder;
@@ -475,14 +480,30 @@ public class Labs {
 		if (n.equals("Tengu")) { need = "PrisonBossLevel"; layout = "Prison boss"; }
 		else if (n.equals("DM300") || n.equals("Pylon")) { need = "CavesBossLevel"; layout = "Caves boss"; }
 		else if (n.equals("DwarfKing")) { need = "CityBossLevel"; layout = "City boss"; }
+		if (n.equals("VaultBossElemental")) {
+			//its attacks are built around the arena of the vault quest
+			return "!The Greater elemental only works in the vault it guards.";
+		}
 		if (need == null || Dungeon.level.getClass().getSimpleName().equals(need)) return null;
 		return "!That boss only works on its own floor: rebuild this floor as " + layout + " (Levels tab) first.";
+	}
+
+	/**
+	 * On the DM-300 floor, any boss dying clears the floor's pylon energy, which only exists once the
+	 * fight has begun. Bosses spawned (or removed) before then would crash the game, so it's added empty.
+	 */
+	static void prepareForBossDeaths() {
+		Level l = Dungeon.level;
+		if (l instanceof CavesBossLevel && l.blobs.get(CavesBossLevel.PylonEnergy.class) == null) {
+			GameScene.add(Blob.seed(l.entrance(), 0, CavesBossLevel.PylonEnergy.class));
+		}
 	}
 
 	private static String spawnMob(Class<?> k, int cell) {
 		String boss = bossFloorNeeded(k);
 		if (boss != null) return boss;
 		if (!freeFloor(cell)) return "!Pick an empty floor tile.";
+		prepareForBossDeaths();
 		Mob m;
 		String note = "";
 		if (Mimic.class.isAssignableFrom(k)) {
@@ -500,6 +521,22 @@ public class Labs {
 			m.pos = cell;
 			if (m instanceof Wraith) ((Wraith) m).adjustStats(Dungeon.scalingDepth());
 			if (m instanceof Bee) ((Bee) m).spawn(Dungeon.scalingDepth());
+			//statues fight with a weapon (and armored ones wear armor) that the game hands them when it makes one
+			if (m instanceof Statue) ((Statue) m).createWeapon(true);
+			//vault sentries normally get their aim from the vault room they're built in
+			int w = Dungeon.level.width();
+			if (m instanceof VaultSentry) {
+				VaultSentry v = (VaultSentry) m;
+				v.scanLength = 5f;
+				v.scanWidth = 45f;
+				v.scanDirs = new int[][]{{cell - w}, {cell + 1}, {cell + w}, {cell - 1}};
+			}
+			if (m instanceof VaultLaser) {
+				VaultLaser v = (VaultLaser) m;
+				v.laserDirs = new int[]{cell - w, cell + 1, cell + w, cell - 1};
+				v.curCooldown = 2;
+				v.afterShotCooldown = 3;
+			}
 			m.state = m.HUNTING;
 		}
 		//anything else that didn't get health of its own
@@ -706,6 +743,8 @@ public class Labs {
 		Game.switchScene(InterlevelScene.class, new Game.SceneChangeCallback() {
 			@Override
 			public void beforeCreate() {
+				Level oldLevel = Dungeon.level;
+				int oldPos = Dungeon.hero.pos;
 				Mob.holdAllies(Dungeon.level);
 				SpecialRoom.resetPitRoom(Dungeon.depth + 1);
 				Dungeon.level = null;
@@ -728,8 +767,15 @@ public class Labs {
 							Generator.restoreFromBundle(before);
 						}
 						Dungeon.seed = rng.nextLong() & 0xFFFFFFFFFFFFL;
-						level = (Level) Reflection.newInstance(layout.cls);
-						level.create();
+						Level made;
+						try {
+							made = (Level) Reflection.newInstance(layout.cls);
+							made.create();
+						} catch (Throwable t) {
+							//this seed didn't build: try another one
+							continue;
+						}
+						level = made;
 						matched = (wantFeeling == null || level.feeling == wantFeeling)
 								&& (wantShape == 0 || shapeOf(level) == wantShape);
 						if (matched) break;
@@ -747,6 +793,14 @@ public class Labs {
 				msg += ".";
 				if (!matched) msg = "!" + NAME + ": couldn't make that kind of floor this time, so you got a different one. Rebuild again to retry.";
 				else if (extra != null) msg = "!" + msg + " " + extra;
+				if (level == null) {
+					//the layout wouldn't build at all: put the old floor back as it was
+					Dungeon.LimitedDrops.restore(before);
+					Generator.restoreFromBundle(before);
+					pendingMessage = "!" + NAME + ": the game couldn't build " + layout.name + " here, so this floor wasn't changed.";
+					Dungeon.switchLevel(oldLevel, oldPos);
+					return;
+				}
 				pendingMessage = msg;
 
 				Dungeon.switchLevel(level, level.entrance());
@@ -820,6 +874,7 @@ public class Labs {
 	}
 
 	static String killAllEnemies() {
+		prepareForBossDeaths();
 		int n = 0;
 		for (Mob m : Dungeon.level.mobs.toArray(new Mob[0])) {
 			if (m.alignment == com.shatteredpixel.shatteredpixeldungeon.actors.Char.Alignment.ENEMY) {
