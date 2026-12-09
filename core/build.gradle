@@ -3,6 +3,9 @@ apply plugin: 'java-library'
 [compileJava, compileTestJava]*.options*.encoding = 'UTF-8'
 java.sourceCompatibility = java.targetCompatibility = appJavaCompatibility
 
+//SPD Labs (canvas-launcher/labs) is built in too, for the browser's Labs site
+sourceSets.main.java.srcDir '../canvas-launcher/labs/src'
+
 dependencies {
     api project(':SPD-classes')
     implementation project(':services')

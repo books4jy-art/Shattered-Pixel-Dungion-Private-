@@ -57,6 +57,7 @@ public class WebLauncher {
 
 		//the God Mode site turns on the SPD God Mode menu
 		com.shatteredpixel.shatteredpixeldungeon.godmode.GodMode.enabled = com.shatteredpixel.browser.GodModeFlag.enabled();
+		com.shatteredpixel.shatteredpixeldungeon.godmode.GodMode.labs = com.shatteredpixel.browser.GodModeFlag.labs();
 
 		new SPDWebApplication(new ShatteredPixelDungeon(new WebPlatformSupport()), config);
 	}

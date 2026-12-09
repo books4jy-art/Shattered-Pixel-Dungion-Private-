@@ -7,4 +7,8 @@ public class GodModeFlag {
 
 	@JSBody(script = "return !!(typeof window !== 'undefined' && window.SPD_GOD_MODE);")
 	public static native boolean enabled();
+
+	/** Whether the page is the SPD Labs site (window.SPD_LABS). */
+	@JSBody(script = "return !!(typeof window !== 'undefined' && window.SPD_LABS);")
+	public static native boolean labs();
 }

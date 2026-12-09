@@ -40,6 +40,8 @@ import java.util.LinkedHashSet;
 public class GodMode {
 
 	public static boolean enabled = false;
+	/** The SPD Labs site: the button opens the SPD Labs window instead. */
+	public static boolean labs = false;
 
 	public static boolean noDamage = false;
 	public static boolean infiniteHealth = false;
@@ -57,9 +59,15 @@ public class GodMode {
 	/** Adds the MOD button (and info box) to a new game screen. */
 	public static void attach(GameScene scene, float top) {
 		if (!enabled) return;
-		RedButton mod = new RedButton("MOD", 6) {
+		RedButton mod = new RedButton(labs ? "LABS" : "MOD", 6) {
 			@Override
 			protected void onClick() {
+				if (labs) {
+					String msg = com.spdlabs.Labs.open();
+					if ("busy".equals(msg)) GLog.w("Wait for your turn, then tap LABS again.");
+					else if (msg != null) GLog.w(msg);
+					return;
+				}
 				GameScene.show(new WndGodMode());
 			}
 		};
@@ -82,6 +90,11 @@ public class GodMode {
 	/** Called every frame by the game screen: keeps the toggles applied and the info box current. */
 	public static void update() {
 		if (!enabled) return;
+		if (labs) {
+			//SPD Labs runs its own toggles and overlay
+			com.spdlabs.Labs.tick();
+			return;
+		}
 		Hero hero = Dungeon.hero;
 		if (hero == null || !hero.isAlive()) return;
 

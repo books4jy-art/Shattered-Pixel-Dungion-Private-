@@ -132,7 +132,10 @@ public class Labs {
 			Object t = f.get(null);
 			if (t instanceof Thread) {
 				Thread thread = (Thread) t;
-				return !thread.isAlive() || thread.getState() == Thread.State.WAITING;
+				if (!thread.isAlive()) return true;
+				//looked up by name, so the same code also builds for the browser (which has no thread states)
+				Object state = Thread.class.getMethod("getState").invoke(thread);
+				return "WAITING".equals(String.valueOf(state));
 			}
 		} catch (Throwable ignored) {
 		}
@@ -716,6 +719,8 @@ public class Labs {
 			if (b instanceof LoopBuilder) return 1;
 			if (b instanceof FigureEightBuilder) return 2;
 		} catch (Throwable ignored) {
+			//can't be read here (the browser version): any shape is taken
+			return -1;
 		}
 		return 0;
 	}
@@ -777,7 +782,7 @@ public class Labs {
 						}
 						level = made;
 						matched = (wantFeeling == null || level.feeling == wantFeeling)
-								&& (wantShape == 0 || shapeOf(level) == wantShape);
+								&& (wantShape == 0 || shapeOf(level) == wantShape || shapeOf(level) == -1);
 						if (matched) break;
 					}
 				} finally {
