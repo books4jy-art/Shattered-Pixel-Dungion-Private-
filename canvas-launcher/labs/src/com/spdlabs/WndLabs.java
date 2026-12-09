@@ -14,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollingGridPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTabbed;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTextInput;
 import com.watabou.noosa.BitmapText;
@@ -233,7 +234,7 @@ public class WndLabs extends WndTabbed {
 
 		@Override
 		protected void createChildren() {
-			hint = text("Tap something, then tap tiles in the dungeon to place it. Tap your hero to stop.", 6, GREY);
+			hint = text("Tap something, then tap a tile in the dungeon to place it there.", 6, GREY);
 			add(hint);
 			grid = new ScrollingGridPane();
 			add(grid);
@@ -273,12 +274,45 @@ public class WndLabs extends WndTabbed {
 	private class LevelsPane extends Component {
 
 		private RenderedTextBlock hint;
+		private RedButton type;
+		private RedButton shape;
 		private ScrollingGridPane grid;
 
 		@Override
 		protected void createChildren() {
-			hint = text("Tap a layout to rebuild this floor with it (boss layouts are experimental). Tap a floor number to go there.", 6, GREY);
+			hint = text("Pick a floor type and shape, then tap a layout to rebuild this floor (a new map each time). Tap a floor number to go there.", 6, GREY);
 			add(hint);
+			type = new RedButton("", 6) {
+				@Override
+				protected void onClick() {
+					GameScene.show(new WndOptions("Floor type",
+							"The kind of floor to build when you rebuild with a normal layout. The game only has floor types past floor 1 and away from boss floors.",
+							Labs.FEELING_NAMES) {
+						@Override
+						protected void onSelect(int index) {
+							Labs.feelingChoice = index;
+							updateChoices();
+						}
+					});
+				}
+			};
+			add(type);
+			shape = new RedButton("", 6) {
+				@Override
+				protected void onClick() {
+					GameScene.show(new WndOptions("Map shape",
+							"How the rooms are joined up when you rebuild with a normal layout: in one big loop, or in two loops that cross like an 8.",
+							Labs.SHAPE_NAMES) {
+						@Override
+						protected void onSelect(int index) {
+							Labs.shapeChoice = index;
+							updateChoices();
+						}
+					});
+				}
+			};
+			add(shape);
+			updateChoices();
 			grid = new ScrollingGridPane();
 			add(grid);
 
@@ -331,11 +365,20 @@ public class WndLabs extends WndTabbed {
 			}
 		}
 
+		private void updateChoices() {
+			type.text("Type: " + Labs.FEELING_NAMES[Labs.feelingChoice]);
+			shape.text("Shape: " + Labs.SHAPE_NAMES[Labs.shapeChoice]);
+		}
+
 		@Override
 		protected void layout() {
 			hint.maxWidth((int) width);
 			hint.setPos(x, y);
 			float top = hint.bottom() + GAP + 1;
+			float half = (width - GAP) / 2f;
+			type.setRect(x, top, half, BTN_H);
+			shape.setRect(x + half + GAP, top, half, BTN_H);
+			top = type.bottom() + GAP + 1;
 			grid.setRect(x, top, width, y + height - top);
 		}
 	}

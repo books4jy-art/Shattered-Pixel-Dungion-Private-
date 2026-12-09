@@ -23,11 +23,17 @@ import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.builders.FigureEightBuilder;
+import com.shatteredpixel.shatteredpixeldungeon.levels.builders.LoopBuilder;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
@@ -45,6 +51,7 @@ import com.watabou.noosa.Group;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.Scene;
 import com.watabou.noosa.TextureFilm;
+import com.watabou.utils.Bundle;
 import com.watabou.utils.PointF;
 import com.watabou.utils.Reflection;
 
@@ -78,8 +85,19 @@ public class Labs {
 
 	/** Called a few times a second by the app: keeps the per-frame overlay attached to the game screen. */
 	public static void tick() {
-		if (inGame()) attach();
+		if (inGame()) {
+			attach();
+			if (pendingMessage != null) {
+				String m = pendingMessage;
+				pendingMessage = null;
+				if (m.startsWith("!")) GLog.w(m.substring(1));
+				else GLog.p(m);
+			}
+		}
 	}
+
+	/** A message to show once the game screen is back (after a floor rebuild). */
+	static volatile String pendingMessage;
 
 	static boolean inGame() {
 		Scene s = Game.scene();
@@ -279,41 +297,26 @@ public class Labs {
 		}
 	}
 
-	private static String categoryName(Generator.Category c) {
-		String n = c.name().replaceAll("_T\\d$", "");
-		switch (n) {
-			case "WEP": case "WEAPON": return "Weapons";
-			case "MIS": case "MISSILE": return "Thrown weapons";
-			case "TRINKET": return "Trinkets";
-			case "ARMOR": return "Armor";
-			case "WAND": return "Wands";
-			case "RING": return "Rings";
-			case "ARTIFACT": return "Artifacts";
-			case "FOOD": return "Food";
-			case "POTION": return "Potions";
-			case "SEED": return "Seeds";
-			case "SCROLL": return "Scrolls";
-			case "STONE": return "Runestones";
-			default: return capital(n.toLowerCase());
-		}
-	}
-
 	static ArrayList<Entry> items() {
 		ArrayList<Entry> out = new ArrayList<>();
 		LinkedHashSet<Class<?>> seen = new LinkedHashSet<>();
+		//the game's own item catalog (the journal's), in its order
+		for (Catalog c : Catalog.values()) {
+			String title;
+			try {
+				title = capital(c.title());
+			} catch (Throwable t) {
+				title = "Other";
+			}
+			for (Class<?> k : c.items()) addItem(out, seen, k, title);
+		}
+		//anything the item generator makes that the catalog doesn't list
 		for (Generator.Category c : Generator.Category.values()) {
 			if (c == Generator.Category.GOLD || c.classes == null) continue;
-			for (Class<?> k : c.classes) addItem(out, seen, k, categoryName(c));
+			for (Class<?> k : c.classes) addItem(out, seen, k, "Other");
 		}
-		for (Class<?> k : ExoticPotion.regToExo.values()) addItem(out, seen, k, "Exotic potions");
-		for (Class<?> k : ExoticScroll.regToExo.values()) addItem(out, seen, k, "Exotic scrolls");
-		for (String e : new String[]{
-				"items.bags.VelvetPouch", "items.bags.ScrollHolder", "items.bags.PotionBandolier", "items.bags.MagicalHolster",
-				"items.Ankh", "items.Stylus", "items.Torch", "items.Honeypot", "items.trinkets.TrinketCatalyst",
-				"items.potions.elixirs.ElixirOfMight", "items.potions.elixirs.ElixirOfAquaticRejuvenation",
-				"items.spells.MagicalInfusion", "items.spells.Alchemize"}) {
-			addItem(out, seen, Reflection.forName("com.shatteredpixel.shatteredpixeldungeon." + e), "Other");
-		}
+		for (Class<?> k : ExoticPotion.regToExo.values()) addItem(out, seen, k, "Other");
+		for (Class<?> k : ExoticScroll.regToExo.values()) addItem(out, seen, k, "Other");
 		return out;
 	}
 
@@ -355,49 +358,51 @@ public class Labs {
 			this.category = category;
 			this.icon = icon;
 			this.placer = placer;
+			//big sprites (statues, bosses) are shrunk to fit a grid slot
+			float w = icon.width(), h = icon.height();
+			if (w > 16 || h > 16) {
+				float k = 16f / Math.max(w, h);
+				icon.scale.set(icon.scale.x * k, icon.scale.y * k);
+			}
 		}
 	}
-
-	private static final String[] MOBS = {
-			"Rat", "Albino", "Gnoll", "Crab", "HermitCrab", "Slime", "CausticSlime", "Snake", "Swarm", "FetidRat",
-			"GnollTrickster", "GreatCrab",
-			"Skeleton", "Thief", "Bandit", "DM100", "Guard", "Necromancer", "SpectralNecromancer",
-			"Bat", "Brute", "ArmoredBrute", "Shaman$RedShaman", "Shaman$BlueShaman", "Shaman$PurpleShaman",
-			"Spinner", "DM200", "DM201", "GnollGuard", "GnollSapper", "CrystalWisp", "CrystalGuardian",
-			"Ghoul", "Elemental$FireElemental", "Elemental$FrostElemental", "Elemental$ShockElemental",
-			"Elemental$ChaosElemental", "Monk", "Senior", "Warlock", "Golem",
-			"Succubus", "Eye", "Scorpio", "Acidic", "RipperDemon", "DemonSpawner",
-			"Wraith", "TormentedSpirit"
-	};
 
 	static ArrayList<Spawn> spawns() {
 		ArrayList<Spawn> out = new ArrayList<>();
 
-		for (String m : MOBS) {
-			Class<?> k = Reflection.forName("com.shatteredpixel.shatteredpixeldungeon.actors.mobs." + m);
-			if (k == null || !Mob.class.isAssignableFrom(k)) continue;
+		//everything in the game's own bestiary (the journal's), in its order and groups
+		for (Bestiary cat : Bestiary.values()) {
+			String title;
 			try {
-				Mob sample = (Mob) Reflection.newInstance(k);
-				if (sample == null) continue;
-				out.add(new Spawn(capital(sample.name()), "Enemies", sample.sprite(), cell -> spawnMob(k, cell)));
-			} catch (Throwable ignored) {
+				title = capital(cat.title());
+			} catch (Throwable t) {
+				title = cat.name();
 			}
-		}
-
-		for (String t : new String[]{
-				"AlarmTrap", "BlazingTrap", "BurningTrap", "ChillingTrap", "ConfusionTrap", "CorrosionTrap", "CursingTrap",
-				"DisarmingTrap", "DisintegrationTrap", "DistortionTrap", "ExplosiveTrap", "FlashingTrap", "FlockTrap",
-				"FrostTrap", "GatewayTrap", "GeyserTrap", "GrimTrap", "GrippingTrap", "GuardianTrap", "OozeTrap",
-				"PitfallTrap", "PoisonDartTrap", "RockfallTrap", "ShockingTrap", "StormTrap", "SummoningTrap",
-				"TeleportationTrap", "ToxicTrap", "WarpingTrap", "WeakeningTrap", "WornDartTrap"}) {
-			Class<?> k = Reflection.forName("com.shatteredpixel.shatteredpixeldungeon.levels.traps." + t);
-			if (k == null) continue;
-			try {
-				Trap sample = (Trap) Reflection.newInstance(k);
-				Image icon = TerrainFeaturesTilemap.getTrapVisual(sample);
-				if (icon == null) continue;
-				out.add(new Spawn(capital(sample.name()), "Traps", icon, cell -> spawnTrap(k, cell)));
-			} catch (Throwable ignored) {
+			if (cat == Bestiary.BOSSES || cat == Bestiary.NEUTRAL || cat == Bestiary.ALLY || cat == Bestiary.QUEST) {
+				title += " (experimental)";
+			}
+			for (Class<?> k : cat.entities()) {
+				if (Modifier.isAbstract(k.getModifiers())) continue;
+				try {
+					if (Mob.class.isAssignableFrom(k)) {
+						Mob sample = (Mob) Reflection.newInstance(k);
+						if (sample == null) continue;
+						Image icon = sample.sprite();
+						if (icon == null) continue;
+						out.add(new Spawn(capital(sample.name()), title, icon, cell -> spawnMob(k, cell)));
+					} else if (Trap.class.isAssignableFrom(k)) {
+						Trap sample = (Trap) Reflection.newInstance(k);
+						Image icon = sample == null ? null : TerrainFeaturesTilemap.getTrapVisual(sample);
+						if (icon == null) continue;
+						out.add(new Spawn(capital(sample.name()), title, icon, cell -> spawnTrap(k, cell)));
+					} else if (Plant.class.isAssignableFrom(k)) {
+						Plant sample = (Plant) Reflection.newInstance(k);
+						Image icon = sample == null ? null : TerrainFeaturesTilemap.getPlantVisual(sample);
+						if (icon == null) continue;
+						out.add(new Spawn(capital(sample.name()), title, icon, cell -> spawnPlant(k, cell)));
+					}
+				} catch (Throwable ignored) {
+				}
 			}
 		}
 
@@ -417,6 +422,29 @@ public class Labs {
 		return out;
 	}
 
+	private static String spawnPlant(Class<?> k, int cell) {
+		Level l = Dungeon.level;
+		if (!freeFloor(cell) || l.heaps.get(cell) != null || l.traps.get(cell) != null
+				|| l.map[cell] == Terrain.DOOR || l.map[cell] == Terrain.OPEN_DOOR) {
+			return "!Pick an empty floor tile.";
+		}
+		//plants that grow from a seed are planted the game's way; the rest are put down directly
+		Class<?> seedCls = Reflection.forName(k.getName() + "$Seed");
+		Plant p;
+		if (seedCls != null && Plant.Seed.class.isAssignableFrom(seedCls)) {
+			p = l.plant((Plant.Seed) Reflection.newInstance(seedCls), cell);
+		} else {
+			Plant old = l.plants.get(cell);
+			if (old != null) old.wither();
+			p = (Plant) Reflection.newInstance(k);
+			p.pos = cell;
+			l.plants.put(cell, p);
+			GameScene.plantSeed(cell);
+		}
+		if (p == null) return "!That can't grow there.";
+		return "Planted " + capital(p.name()) + ".";
+	}
+
 	private static void addTerrain(ArrayList<Spawn> out, String name, int terrain, int tile) {
 		Image icon = new Image(Dungeon.level.tilesTex());
 		icon.frame(new TextureFilm(icon.texture, DungeonTilemap.SIZE, DungeonTilemap.SIZE).get(tile));
@@ -428,7 +456,20 @@ public class Labs {
 		return cell >= 0 && cell < l.length() && l.passable[cell] && !l.solid[cell] && Actor.findChar(cell) == null;
 	}
 
+	/** Bosses that only work on their own boss floor (they crash the game anywhere else). */
+	private static String bossFloorNeeded(Class<?> k) {
+		String n = k.getSimpleName();
+		String need = null, layout = null;
+		if (n.equals("Tengu")) { need = "PrisonBossLevel"; layout = "Prison boss"; }
+		else if (n.equals("DM300") || n.equals("Pylon")) { need = "CavesBossLevel"; layout = "Caves boss"; }
+		else if (n.equals("DwarfKing")) { need = "CityBossLevel"; layout = "City boss"; }
+		if (need == null || Dungeon.level.getClass().getSimpleName().equals(need)) return null;
+		return "!That boss only works on its own floor: rebuild this floor as " + layout + " (Levels tab) first.";
+	}
+
 	private static String spawnMob(Class<?> k, int cell) {
+		String boss = bossFloorNeeded(k);
+		if (boss != null) return boss;
 		if (!freeFloor(cell)) return "!Pick an empty floor tile.";
 		Mob m = (Mob) Reflection.newInstance(k);
 		m.pos = cell;
@@ -472,50 +513,56 @@ public class Labs {
 		return "Placed it.";
 	}
 
-	/** Lets the player tap tiles to place a spawn, one after another, until they tap their hero. */
+	/** Lets the player tap one tile to place a spawn there (once). Tapping a tile it can't go on lets them try again. */
 	static void startPlacing(Spawn s) {
-		GLog.i(NAME + ": tap tiles to place " + s.name + ". Tap your hero to stop.");
+		GLog.i(NAME + ": tap a tile to place " + s.name + ". Tap your hero to cancel.");
 		GameScene.selectCell(new CellSelector.Listener() {
 
-			//after each tap the game resets the tile picker (which reads as a cancel); that one is ignored
-			private boolean placing = false;
+			//after a bad tap the game resets the tile picker (which reads as a cancel); that one is ignored
+			private boolean retrying = false;
 			private boolean done = false;
 
 			@Override
 			public void onSelect(Integer cell) {
+				if (done) return;
 				if (cell == null) {
-					if (placing) {
-						placing = false;
+					if (retrying) {
+						retrying = false;
 						return;
 					}
-					if (!done) GLog.i(NAME + ": stopped placing.");
 					done = true;
+					GLog.i(NAME + ": cancelled.");
 					return;
 				}
 				if (Dungeon.hero == null || cell == Dungeon.hero.pos) {
-					if (!done) GLog.i(NAME + ": stopped placing.");
 					done = true;
+					GLog.i(NAME + ": cancelled.");
 					return;
 				}
+				String msg;
 				try {
-					String msg = s.placer.place(cell);
-					if (msg != null && msg.startsWith("!")) GLog.w(msg.substring(1));
-					else if (msg != null) GLog.p(msg);
+					msg = s.placer.place(cell);
 				} catch (Throwable t) {
-					GLog.w(NAME + ": couldn't place that here (" + t.getClass().getSimpleName() + ").");
+					msg = "!" + NAME + ": couldn't place that here (" + t.getClass().getSimpleName() + ").";
 				}
-				placing = true;
-				final CellSelector.Listener again = this;
-				//keep placing: ask for the next tile once this tap is done
-				Game.runOnRenderThread(() -> {
-					placing = false;
-					if (inGame()) GameScene.selectCell(again);
-				});
+				if (msg != null && msg.startsWith("!")) {
+					GLog.w(msg.substring(1));
+					//let them pick another tile
+					retrying = true;
+					final CellSelector.Listener again = this;
+					Game.runOnRenderThread(() -> {
+						retrying = false;
+						if (!done && inGame()) GameScene.selectCell(again);
+					});
+					return;
+				}
+				done = true;
+				if (msg != null) GLog.p(msg);
 			}
 
 			@Override
 			public String prompt() {
-				return "Place " + s.name + " (tap your hero to stop)";
+				return "Place " + s.name + " (tap your hero to cancel)";
 			}
 		});
 	}
@@ -574,11 +621,56 @@ public class Labs {
 	 * after the game screen (and its turn thread) has stopped, the way the game itself regenerates
 	 * a floor.
 	 */
+	// floor types and map shapes for rebuilding a floor
+	static final String[] FEELING_NAMES = {"Any", "Normal", "Overgrown", "Waterlogged", "Chasms", "Dark",
+			"Large", "Dangerous", "Hidden"};
+	static final Level.Feeling[] FEELINGS = {null, Level.Feeling.NONE, Level.Feeling.GRASS, Level.Feeling.WATER,
+			Level.Feeling.CHASM, Level.Feeling.DARK, Level.Feeling.LARGE, Level.Feeling.TRAPS, Level.Feeling.SECRETS};
+	static final String[] SHAPE_NAMES = {"Any", "Loop", "Figure eight"};
+	static int feelingChoice = 0;
+	static int shapeChoice = 0;
+
+	/** Whether a floor type or shape can be picked for this layout here (the game gives types only to normal floors past floor 1). */
+	static boolean canPickFeeling(Layout layout) {
+		return !layout.boss && layout.cls != null && RegularLevel.class.isAssignableFrom(layout.cls)
+				&& Dungeon.depth > 1 && !Dungeon.bossLevel() && Dungeon.branch == 0;
+	}
+
+	static boolean canPickShape(Layout layout) {
+		return !layout.boss && layout.cls != null && RegularLevel.class.isAssignableFrom(layout.cls);
+	}
+
+	private static int shapeOf(Level level) {
+		try {
+			Field f = RegularLevel.class.getDeclaredField("builder");
+			f.setAccessible(true);
+			Object b = f.get(level);
+			if (b instanceof LoopBuilder) return 1;
+			if (b instanceof FigureEightBuilder) return 2;
+		} catch (Throwable ignored) {
+		}
+		return 0;
+	}
+
+	/** Rebuilds the current floor with a layout: a new map each time, with the chosen floor type and shape if it can. */
 	static void rebuild(Layout layout) {
 		if (!idle()) {
 			GLog.w("Wait for your turn, then try again.");
 			return;
 		}
+		final Level.Feeling wantFeeling = canPickFeeling(layout) ? FEELINGS[feelingChoice] : null;
+		final int wantShape = canPickShape(layout) ? shapeChoice : 0;
+		String note = null;
+		if (FEELINGS[feelingChoice] != null && wantFeeling == null) {
+			note = layout.boss || !RegularLevel.class.isAssignableFrom(layout.cls)
+					? "Floor types only work with the normal layouts."
+					: "The game has no floor types on floor 1 or boss floors, so this one is a normal floor.";
+		}
+		if (shapeChoice != 0 && wantShape == 0) {
+			note = (note == null ? "" : note + " ") + "Shapes only work with the normal layouts.";
+		}
+		final String extra = note;
+
 		InterlevelScene.mode = InterlevelScene.Mode.NONE;
 		Game.switchScene(InterlevelScene.class, new Game.SceneChangeCallback() {
 			@Override
@@ -587,8 +679,45 @@ public class Labs {
 				SpecialRoom.resetPitRoom(Dungeon.depth + 1);
 				Dungeon.level = null;
 				Actor.clear();
-				Level level = (Level) Reflection.newInstance(layout.cls);
-				level.create();
+
+				//every floor is built from a seed; a new one each time gives a new map. The floor's
+				// own seed is put back afterwards, so other floors are not affected.
+				long realSeed = Dungeon.seed;
+				Bundle before = new Bundle();
+				Dungeon.LimitedDrops.store(before);
+				Generator.storeInBundle(before);
+				java.util.Random rng = new java.util.Random();
+				Level level = null;
+				boolean matched = false;
+				try {
+					for (int tries = 0; tries < 150; tries++) {
+						if (tries > 0) {
+							//a discarded try mustn't use up the run's limited drops
+							Dungeon.LimitedDrops.restore(before);
+							Generator.restoreFromBundle(before);
+						}
+						Dungeon.seed = rng.nextLong() & 0xFFFFFFFFFFFFL;
+						level = (Level) Reflection.newInstance(layout.cls);
+						level.create();
+						matched = (wantFeeling == null || level.feeling == wantFeeling)
+								&& (wantShape == 0 || shapeOf(level) == wantShape);
+						if (matched) break;
+					}
+				} finally {
+					Dungeon.seed = realSeed;
+				}
+
+				String msg = NAME + ": rebuilt as " + layout.name;
+				if (wantFeeling != null || wantShape != 0) {
+					msg += " (" + (wantFeeling != null ? FEELING_NAMES[feelingChoice] : "")
+							+ (wantFeeling != null && wantShape != 0 ? ", " : "")
+							+ (wantShape != 0 ? SHAPE_NAMES[shapeChoice].toLowerCase() : "") + ")";
+				}
+				msg += ".";
+				if (!matched) msg = "!" + NAME + ": couldn't make that kind of floor this time, so you got a different one. Rebuild again to retry.";
+				else if (extra != null) msg = "!" + msg + " " + extra;
+				pendingMessage = msg;
+
 				Dungeon.switchLevel(level, level.entrance());
 			}
 
