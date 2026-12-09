@@ -31,7 +31,6 @@ public class WndLabs extends WndTabbed {
 	private static final int GREY = 0xB4B4B4;
 
 	private static int lastTab = 0;
-	private static ArrayList<Labs.Entry> items;
 
 	private final Component[] panes;
 
@@ -177,7 +176,8 @@ public class WndLabs extends WndTabbed {
 
 			grid = new ScrollingGridPane();
 			add(grid);
-			if (items == null) items = Labs.items();
+			//built fresh each time: a floor change clears the game's texture cache, which blanks kept icons
+			ArrayList<Labs.Entry> items = Labs.items();
 			String cat = null;
 			for (Labs.Entry e : items) {
 				if (!e.category.equals(cat)) {
