@@ -77,6 +77,12 @@ public class Labs {
 	/** Opens the SPD Labs window, if a game is being played. Called on the game's render thread. */
 	public static String open() {
 		if (!inGame()) return "Start or continue a game first.";
+		//the button opens and closes the window
+		WndLabs open = WndLabs.current;
+		if (open != null && open.parent != null) {
+			open.hide();
+			return null;
+		}
 		if (!idle()) return "busy";
 		attach();
 		GameScene.show(new WndLabs());

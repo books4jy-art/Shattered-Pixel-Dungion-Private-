@@ -35,8 +35,18 @@ public class WndLabs extends WndTabbed {
 
 	private final Component[] panes;
 
+	/** The Labs window on screen, if any (so the LABS button can close it again). */
+	static WndLabs current;
+
+	@Override
+	public void destroy() {
+		if (current == this) current = null;
+		super.destroy();
+	}
+
 	public WndLabs() {
 		super();
+		current = this;
 
 		int width = PixelScene.landscape() ? 210 : 130;
 		int height = (int) Math.min(PixelScene.landscape() ? 150 : 210, PixelScene.uiCamera.height - 60);
