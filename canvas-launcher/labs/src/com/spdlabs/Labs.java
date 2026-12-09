@@ -11,11 +11,15 @@ package com.spdlabs;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invulnerability;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bee;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -393,6 +397,8 @@ public class Labs {
 					if (Mob.class.isAssignableFrom(k)) {
 						Mob sample = (Mob) Reflection.newInstance(k);
 						if (sample == null) continue;
+						//a mimic calls itself a chest until it's found out; show its real name
+						if (sample instanceof Mimic) sample.alignment = Char.Alignment.ENEMY;
 						Image icon = sample.sprite();
 						if (icon == null) continue;
 						out.add(new Spawn(capital(sample.name()), title, icon, cell -> spawnMob(k, cell)));
@@ -477,12 +483,31 @@ public class Labs {
 		String boss = bossFloorNeeded(k);
 		if (boss != null) return boss;
 		if (!freeFloor(cell)) return "!Pick an empty floor tile.";
-		Mob m = (Mob) Reflection.newInstance(k);
-		m.pos = cell;
-		m.state = m.HUNTING;
+		Mob m;
+		String note = "";
+		if (Mimic.class.isAssignableFrom(k)) {
+			//made the game's way: health for this depth, an item inside, and the reward for killing it.
+			// It starts disguised as a chest, like a real mimic
+			m = Mimic.spawnAt(cell, k, Generator.random());
+			Mob named = (Mob) Reflection.newInstance(k);
+			named.alignment = Char.Alignment.ENEMY;
+			note = " It's disguised as a chest: hit it or try to open it.";
+			GameScene.add(m);
+			Dungeon.level.occupyCell(m);
+			return "Spawned " + capital(named.name()) + "." + note;
+		} else {
+			m = (Mob) Reflection.newInstance(k);
+			m.pos = cell;
+			if (m instanceof Wraith) ((Wraith) m).adjustStats(Dungeon.scalingDepth());
+			if (m instanceof Bee) ((Bee) m).spawn(Dungeon.scalingDepth());
+			m.state = m.HUNTING;
+		}
+		//anything else that didn't get health of its own
+		if (m.HT <= 0) m.HP = m.HT = 10 + 5 * Dungeon.scalingDepth();
+		if (m.HP <= 0) m.HP = m.HT;
 		GameScene.add(m);
 		Dungeon.level.occupyCell(m);
-		return "Spawned " + capital(m.name()) + ".";
+		return "Spawned " + capital(m.name()) + "." + note;
 	}
 
 	private static String spawnTrap(Class<?> k, int cell) {
