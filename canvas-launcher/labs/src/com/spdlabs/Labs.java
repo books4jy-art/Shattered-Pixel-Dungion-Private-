@@ -52,6 +52,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTileSheet;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.TerrainFeaturesTilemap;
+import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.ColorBlock;
@@ -94,6 +95,7 @@ public class Labs {
 		}
 		if (!idle()) return "busy";
 		attach();
+		if (gridSpawn != null) endGrid(false);
 		GameScene.show(new WndLabs());
 		return null;
 	}
@@ -149,6 +151,10 @@ public class Labs {
 	private static void attach() {
 		Scene s = Game.scene();
 		if (overlay != null && overlay.parent == s) return;
+		//a new game screen (another floor): a grid that was being placed is gone
+		gridSpawn = null;
+		gridAnchor = -1;
+		gridListener = null;
 		overlay = new Overlay();
 		s.add(overlay);
 	}
@@ -207,19 +213,73 @@ public class Labs {
 				infoBg.size(info.width() + 4, info.height() + 4);
 			}
 
-			drawHitboxes();
+			int used = drawHitboxes(0);
+			used = drawGrid(used);
+			for (int i = used; i < boxes.size(); i++) boxes.get(i).visible = false;
+			layoutGridButtons();
+		}
+
+		private RedButton confirm, cancel;
+
+		/** The Confirm spawn and Cancel buttons, in the bottom right corner while a grid is being placed. */
+		private void layoutGridButtons() {
+			boolean on = gridSpawn != null;
+			if (confirm == null) {
+				if (!on) return;
+				confirm = new RedButton("Confirm spawn", 8) {
+					@Override
+					protected void onClick() {
+						confirmGrid();
+					}
+				};
+				confirm.camera = PixelScene.uiCamera;
+				add(confirm);
+				cancel = new RedButton("Cancel", 8) {
+					@Override
+					protected void onClick() {
+						endGrid(true);
+					}
+				};
+				cancel.camera = PixelScene.uiCamera;
+				add(cancel);
+			}
+			confirm.visible = confirm.active = cancel.visible = cancel.active = on;
+			if (!on) return;
+			confirm.enable(gridAnchor >= 0);
+			float W = PixelScene.uiCamera.width, H = PixelScene.uiCamera.height;
+			float cw = confirm.reqWidth() + 6, xw = cancel.reqWidth() + 6;
+			float y = H - 52;
+			confirm.setRect(W - cw - 2, y, cw, 18);
+			cancel.setRect(confirm.left() - xw - 2, y, xw, 18);
+		}
+
+		/** Green on the tiles of the grid that will get a spawn, red on the ones that won't. */
+		private int drawGrid(int used) {
+			if (gridSpawn == null || gridAnchor < 0) return used;
+			float sz = DungeonTilemap.SIZE;
+			for (int cell : gridCells()) {
+				boolean ok = gridCellOk(gridSpawn, cell);
+				int fill = ok ? 0x5522DD44 : 0x55FF2020;
+				int edge = ok ? 0xDD22DD44 : 0xDDFF2020;
+				PointF p = DungeonTilemap.tileToWorld(cell);
+				used = box(used, p.x, p.y, sz, sz, fill);
+				used = box(used, p.x, p.y, sz, 1, edge);
+				used = box(used, p.x, p.y + sz - 1, sz, 1, edge);
+				used = box(used, p.x, p.y, 1, sz, edge);
+				used = box(used, p.x + sz - 1, p.y, 1, sz, edge);
+			}
+			return used;
 		}
 
 		/** A red box on the tile of every enemy in sight, green for allies. */
-		private void drawHitboxes() {
-			int used = 0;
+		private int drawHitboxes(int used) {
 			if (showHitboxes) {
 				Level level = Dungeon.level;
 				Mob[] mobs;
 				try {
 					mobs = level.mobs.toArray(new Mob[0]);
 				} catch (Exception e) {
-					return; //the mob list changed mid-copy, try again next frame
+					return used; //the mob list changed mid-copy, try again next frame
 				}
 				for (Mob m : mobs) {
 					if (m.pos < 0 || m.pos >= level.heroFOV.length || !level.heroFOV[m.pos]) continue;
@@ -235,7 +295,7 @@ public class Labs {
 					used = box(used, p.x + sz - 1, p.y, 1, sz, edge);
 				}
 			}
-			for (int i = used; i < boxes.size(); i++) boxes.get(i).visible = false;
+			return used;
 		}
 
 		private int box(int i, float x, float y, float w, float h, int color) {
@@ -370,6 +430,8 @@ public class Labs {
 		final String category;
 		final Image icon;
 		final Placer placer;
+		/** Creatures can stand in doorways; traps, plants and objects can't go there. */
+		boolean creature = false;
 
 		Spawn(String name, String category, Image icon, Placer placer) {
 			this.name = name;
@@ -409,7 +471,9 @@ public class Labs {
 						if (sample instanceof Mimic) sample.alignment = Char.Alignment.ENEMY;
 						Image icon = sample.sprite();
 						if (icon == null) continue;
-						out.add(new Spawn(capital(sample.name()), title, icon, cell -> spawnMob(k, cell)));
+						Spawn sp = new Spawn(capital(sample.name()), title, icon, cell -> spawnMob(k, cell));
+						sp.creature = true;
+						out.add(sp);
 					} else if (Trap.class.isAssignableFrom(k)) {
 						Trap sample = (Trap) Reflection.newInstance(k);
 						Image icon = sample == null ? null : TerrainFeaturesTilemap.getTrapVisual(sample);
@@ -636,6 +700,109 @@ public class Labs {
 				return "Place " + s.name + " (tap your hero to cancel)";
 			}
 		});
+	}
+
+	// ---- grid spawns: many copies at once, in an area the player places ----
+
+	public static boolean gridMode = false;
+	public static int gridW = 3, gridH = 3;
+	static volatile Spawn gridSpawn;
+	static volatile int gridAnchor = -1;
+	private static CellSelector.Listener gridListener;
+
+	/** The map tiles of the grid, centred on the tapped tile (tiles past the map's edge are left out). */
+	static ArrayList<Integer> gridCells() {
+		ArrayList<Integer> out = new ArrayList<>();
+		Level l = Dungeon.level;
+		int a = gridAnchor;
+		if (l == null || a < 0 || a >= l.length()) return out;
+		int w = l.width(), h = l.height();
+		int x0 = a % w - (gridW - 1) / 2, y0 = a / w - (gridH - 1) / 2;
+		for (int y = y0; y < y0 + gridH; y++) {
+			for (int x = x0; x < x0 + gridW; x++) {
+				if (x >= 0 && y >= 0 && x < w && y < h) out.add(x + y * w);
+			}
+		}
+		return out;
+	}
+
+	/** An open floor tile with nobody and nothing on it (doorways only take creatures). */
+	static boolean gridCellOk(Spawn s, int cell) {
+		Level l = Dungeon.level;
+		if (!freeFloor(cell)) return false;
+		if (l.heaps.get(cell) != null || l.traps.get(cell) != null || l.plants.get(cell) != null) return false;
+		if (!s.creature && (l.map[cell] == Terrain.DOOR || l.map[cell] == Terrain.OPEN_DOOR)) return false;
+		return true;
+	}
+
+	/** Lets the player tap (and re-tap) where the grid goes, then press Confirm spawn. */
+	static void startGrid(Spawn s) {
+		attach();
+		gridSpawn = s;
+		gridAnchor = -1;
+		GLog.i(NAME + ": tap where the " + gridW + "x" + gridH + " grid of " + s.name + " goes, then press Confirm spawn.");
+		gridListener = new CellSelector.Listener() {
+			@Override
+			public void onSelect(Integer cell) {
+				if (gridSpawn == null || gridListener != this) return;
+				if (cell != null) gridAnchor = cell;
+				//keep the tile picker going so the grid can be moved; a reset of the picker isn't a cancel
+				final CellSelector.Listener me = this;
+				Game.runOnRenderThread(() -> {
+					if (gridSpawn != null && gridListener == me && inGame()) GameScene.selectCell(me);
+				});
+			}
+
+			@Override
+			public String prompt() {
+				return "Tap to move the grid, then Confirm spawn";
+			}
+		};
+		GameScene.selectCell(gridListener);
+	}
+
+	static void endGrid(boolean cancelled) {
+		gridSpawn = null;
+		gridAnchor = -1;
+		gridListener = null;
+		if (inGame()) GameScene.cancelCellSelector();
+		if (cancelled) GLog.i(NAME + ": cancelled.");
+	}
+
+	static void confirmGrid() {
+		Spawn s = gridSpawn;
+		if (s == null || gridAnchor < 0) return;
+		if (!idle()) {
+			GLog.w("Wait for your turn, then try again.");
+			return;
+		}
+		int placed = 0, skipped = 0;
+		String firstError = null;
+		for (int cell : gridCells()) {
+			if (!gridCellOk(s, cell)) {
+				skipped++;
+				continue;
+			}
+			String msg;
+			try {
+				msg = s.placer.place(cell);
+			} catch (Throwable t) {
+				msg = "!couldn't place that here (" + t.getClass().getSimpleName() + ").";
+			}
+			if (msg != null && msg.startsWith("!")) {
+				if (firstError == null) firstError = msg.substring(1);
+				skipped++;
+			} else {
+				placed++;
+			}
+		}
+		endGrid(false);
+		if (placed == 0) {
+			GLog.w(firstError != null ? firstError : "There was no free tile in the grid.");
+		} else {
+			GLog.p("Placed " + placed + " x " + s.name + (skipped > 0 ? " (" + skipped + " blocked tiles skipped)." : "."));
+		}
+		GameScene.updateItemDisplays = true;
 	}
 
 	// ---- levels: rebuild this floor in another layout, or go to any floor ----

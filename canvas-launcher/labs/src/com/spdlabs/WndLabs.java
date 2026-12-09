@@ -18,6 +18,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTabbed;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTextInput;
 import com.watabou.noosa.BitmapText;
+import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.Group;
 import com.watabou.noosa.ui.Component;
 
@@ -246,6 +247,19 @@ public class WndLabs extends WndTabbed {
 		protected void createChildren() {
 			hint = text("Tap something, then tap a tile in the dungeon to place it there.", 6, GREY);
 			add(hint);
+			gridBox = toggle("Spawn in a grid", Labs.gridMode, on -> {
+				Labs.gridMode = on;
+				updateGrid();
+			});
+			add(gridBox);
+			wLabel = text("Grid width", 8, Window.WHITE);
+			wValue = text("", 8, Window.TITLE_COLOR);
+			hLabel = text("Grid height", 8, Window.WHITE);
+			hValue = text("", 8, Window.TITLE_COLOR);
+			add(wLabel); add(wValue); add(hLabel); add(hValue);
+			wMinus = size(-1, true); wPlus = size(1, true);
+			hMinus = size(-1, false); hPlus = size(1, false);
+			updateGrid();
 			grid = new ScrollingGridPane();
 			add(grid);
 			String cat = null;
@@ -263,11 +277,42 @@ public class WndLabs extends WndTabbed {
 							return true;
 						}
 						close();
-						Labs.startPlacing(s);
+						if (Labs.gridMode) Labs.startGrid(s);
+						else Labs.startPlacing(s);
 						return true;
 					}
 				});
 			}
+		}
+
+		private CheckBox gridBox;
+		private RenderedTextBlock wLabel, wValue, hLabel, hValue;
+		private RedButton wMinus, wPlus, hMinus, hPlus;
+
+		private RedButton size(int delta, boolean w) {
+			RedButton b = new RedButton(delta < 0 ? "-" : "+", 8) {
+				@Override
+				protected void onClick() {
+					if (w) Labs.gridW = Math.max(1, Math.min(9, Labs.gridW + delta));
+					else Labs.gridH = Math.max(1, Math.min(9, Labs.gridH + delta));
+					updateGrid();
+				}
+			};
+			add(b);
+			return b;
+		}
+
+		private void updateGrid() {
+			if (wValue == null) return;
+			wValue.text("" + Labs.gridW);
+			hValue.text("" + Labs.gridH);
+			boolean on = Labs.gridMode;
+			for (Gizmo g : new Gizmo[]{wLabel, wValue, hLabel, hValue, wMinus, wPlus, hMinus, hPlus}) {
+				g.visible = g.active = on;
+			}
+			hint.text(on ? "Set the grid's size, tap something, then tap the dungeon to place the grid and press Confirm spawn."
+					: "Tap something, then tap a tile in the dungeon to place it there.");
+			if (grid != null) layout();
 		}
 
 		@Override
@@ -275,7 +320,23 @@ public class WndLabs extends WndTabbed {
 			hint.maxWidth((int) width);
 			hint.setPos(x, y);
 			float top = hint.bottom() + GAP + 1;
+			gridBox.setRect(x, top, width, 16);
+			top = gridBox.bottom() + GAP;
+			if (Labs.gridMode) {
+				top = sizeRow(top, wLabel, wMinus, wValue, wPlus);
+				top = sizeRow(top, hLabel, hMinus, hValue, hPlus);
+			}
 			grid.setRect(x, top, width, y + height - top);
+		}
+
+		private float sizeRow(float top, RenderedTextBlock label, RedButton minus, RenderedTextBlock value, RedButton plus) {
+			plus.setRect(x + width - 14, top, 14, 14);
+			value.setPos(plus.left() - 22 + (22 - value.width()) / 2f, top + (14 - value.height()) / 2f);
+			minus.setRect(plus.left() - 22 - 14, top, 14, 14);
+			label.setPos(x, top + (14 - label.height()) / 2f);
+			PixelScene.align(value);
+			PixelScene.align(label);
+			return top + 14 + GAP;
 		}
 	}
 
