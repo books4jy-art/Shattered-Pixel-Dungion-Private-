@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultLaser;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultSentry;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
@@ -438,6 +439,11 @@ public class Labs {
 			item.upgrade(Math.min(giveLevel, TRINKET_MAX));
 			if (giveLevel > TRINKET_MAX) capped = " (trinkets only go up to +" + TRINKET_MAX + ")";
 		}
+		//artifacts grow by use in the game; their level shows as +0 to +10 whatever their real cap
+		if (giveLevel > 0 && item instanceof Artifact) {
+			((Artifact) item).transferUpgrade(Math.min(giveLevel, ARTIFACT_MAX));
+			if (giveLevel > ARTIFACT_MAX) capped = " (artifacts only go up to +" + ARTIFACT_MAX + ")";
+		}
 		if (giveAmount > 1 && item.stackable) item.quantity(giveAmount);
 		item.identify();
 		String name = capital(item.name());
@@ -446,6 +452,7 @@ public class Labs {
 			return "Added " + name + (item.quantity() > 1 ? " x" + item.quantity() : "") + " for this floor.";
 		}
 		if (item instanceof Trinket && item.level() > 0) name += " +" + item.level();
+		if (item instanceof Artifact && item.visiblyUpgraded() > 0) name += " +" + item.visiblyUpgraded();
 		if (!capped.isEmpty()) name += capped;
 		if (item.collect()) return "Added " + name + ".";
 		Heap heap = Dungeon.level.drop(item, hero.pos);
@@ -1104,6 +1111,28 @@ public class Labs {
 		if (up == 0) return "!Your trinkets are already at +" + TRINKET_MAX + ", the most they go.";
 		return "Upgraded " + up + (up == 1 ? " trinket" : " trinkets") + " by one level"
 				+ (maxed > 0 ? " (" + maxed + " already at +" + TRINKET_MAX + ")." : ".");
+	}
+
+	/** The highest level an artifact shows (it's always its own top level). */
+	static final int ARTIFACT_MAX = 10;
+
+	/** Upgrades every artifact the hero carries or wears by one of its own levels, up to its top level. */
+	static String upgradeArtifacts() {
+		int up = 0, maxed = 0;
+		for (Item i : Dungeon.hero.belongings) {
+			if (!(i instanceof Artifact)) continue;
+			i.identify();
+			if (i.visiblyUpgraded() >= ARTIFACT_MAX) {
+				maxed++;
+				continue;
+			}
+			i.upgrade();
+			up++;
+		}
+		if (up == 0 && maxed == 0) return "!You don't have an artifact.";
+		if (up == 0) return "!Your artifacts are already at +" + ARTIFACT_MAX + ", the most they go.";
+		return "Upgraded " + up + (up == 1 ? " artifact" : " artifacts") + " by one level"
+				+ (maxed > 0 ? " (" + maxed + " already at +" + ARTIFACT_MAX + ")." : ".");
 	}
 
 	static String identifyAll() {
