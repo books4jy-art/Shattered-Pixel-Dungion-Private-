@@ -29,11 +29,14 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
+import com.shatteredpixel.shatteredpixeldungeon.items.keys.Key;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.builders.FigureEightBuilder;
@@ -367,6 +370,10 @@ public class Labs {
 		final Class<?> cls;
 		final String category;
 		final Image icon;
+		/** The game's small symbol for what a potion, scroll, stone or ring really is (null for other items). */
+		Image mark;
+		/** Its real name and description, even while the item is unidentified in this run. */
+		String realName, realDesc;
 
 		Entry(Class<?> cls, String category, Image icon) {
 			this.cls = cls;
@@ -402,7 +409,18 @@ public class Labs {
 		if (k == null || Modifier.isAbstract(k.getModifiers()) || !Item.class.isAssignableFrom(k) || !seen.add(k)) return;
 		try {
 			Item sample = (Item) Reflection.newInstance(k);
-			if (sample != null) out.add(new Entry(k, cat, new ItemSprite(sample)));
+			if (sample == null) return;
+			Entry e = new Entry(k, cat, new ItemSprite(sample));
+			if (sample.icon != -1) {
+				e.mark = new Image(Assets.Sprites.ITEM_ICONS);
+				e.mark.frame(ItemSpriteSheet.Icons.film.get(sample.icon));
+			}
+			//read from the game's text, so looking doesn't identify the item for the rest of the run
+			e.realName = capital(sample.trueName());
+			String desc = Messages.get(k, "desc");
+			if (desc == null || desc.isEmpty() || desc.startsWith("!!!")) desc = sample.desc();
+			e.realDesc = desc;
+			out.add(e);
 		} catch (Throwable ignored) {
 		}
 	}
@@ -415,6 +433,10 @@ public class Labs {
 		if (giveAmount > 1 && item.stackable) item.quantity(giveAmount);
 		item.identify();
 		String name = capital(item.name());
+		if (item instanceof Key) {
+			giveKey((Key) item);
+			return "Added " + name + (item.quantity() > 1 ? " x" + item.quantity() : "") + " for this floor.";
+		}
 		if (item.collect()) return "Added " + name + ".";
 		Heap heap = Dungeon.level.drop(item, hero.pos);
 		if (heap != null && heap.sprite != null) heap.sprite.drop();
@@ -634,9 +656,26 @@ public class Labs {
 		Heap heap = l.drop(inside, cell);
 		heap.type = type;
 		if (heap.sprite != null) heap.sprite.view(heap);
-		if (type == Heap.Type.LOCKED_CHEST) new GoldenKey(Dungeon.depth).collect();
-		if (type == Heap.Type.CRYSTAL_CHEST) new CrystalKey(Dungeon.depth).collect();
+		if (type == Heap.Type.LOCKED_CHEST) {
+			giveKey(new GoldenKey(Dungeon.depth));
+			return "Placed it, and added its golden key.";
+		}
+		if (type == Heap.Type.CRYSTAL_CHEST) {
+			giveKey(new CrystalKey(Dungeon.depth));
+			return "Placed it, and added its crystal key.";
+		}
 		return "Placed it.";
+	}
+
+	/**
+	 * Keys live in the hero's journal (the key display), not the backpack, and only open locks on
+	 * the floor they belong to: this one.
+	 */
+	static void giveKey(Key k) {
+		k.depth = Dungeon.depth;
+		Catalog.setSeen(k.getClass());
+		Notes.add(k);
+		GameScene.updateKeyDisplay();
 	}
 
 	private static String spawnTerrain(int terrain, int cell) {

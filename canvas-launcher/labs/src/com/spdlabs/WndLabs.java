@@ -20,6 +20,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndTextInput;
 import com.watabou.noosa.BitmapText;
 import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.Group;
+import com.watabou.noosa.Image;
 import com.watabou.noosa.ui.Component;
 
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ public class WndLabs extends WndTabbed {
 	private static final int GREY = 0xB4B4B4;
 
 	private static int lastTab = 0;
+	private static boolean lookFirst = false;
 
 	private final Component[] panes;
 
@@ -162,6 +164,7 @@ public class WndLabs extends WndTabbed {
 		private RenderedTextBlock lvlLabel, lvlValue, amtLabel, amtValue, hint;
 		private RedButton lvlMinus, lvlPlus, amtMinus, amtPlus;
 		private ScrollingGridPane grid;
+		private CheckBox lookBox;
 
 		@Override
 		protected void createChildren() {
@@ -172,8 +175,10 @@ public class WndLabs extends WndTabbed {
 			add(lvlLabel); add(lvlValue); add(amtLabel); add(amtValue);
 			lvlMinus = step(-1, true); lvlPlus = step(1, true);
 			amtMinus = step(-1, false); amtPlus = step(1, false);
-			hint = text("Tap an item to put it in your backpack.", 6, GREY);
+			hint = text("Tap an item to put it in your backpack. The small symbol in a corner shows which potion, scroll, stone or ring it really is.", 6, GREY);
 			add(hint);
+			lookBox = toggle("Tap to see what it is first", lookFirst, on -> lookFirst = on);
+			add(lookBox);
 
 			grid = new ScrollingGridPane();
 			add(grid);
@@ -185,14 +190,25 @@ public class WndLabs extends WndTabbed {
 					cat = e.category;
 					grid.addHeader("_" + cat + "_");
 				}
-				grid.addItem(new ScrollingGridPane.GridItem(e.icon) {
+				ScrollingGridPane.GridItem slot = new ScrollingGridPane.GridItem(e.icon) {
 					@Override
 					public boolean onClick(float x, float y) {
 						if (!inside(x, y)) return false;
-						Labs.act(() -> Labs.give(e));
+						if (lookFirst) {
+							GameScene.show(new WndOptions(new Image(e.icon), e.realName, e.realDesc, "Add to backpack") {
+								@Override
+								protected void onSelect(int index) {
+									if (index == 0) Labs.act(() -> Labs.give(e));
+								}
+							});
+						} else {
+							Labs.act(() -> Labs.give(e));
+						}
 						return true;
 					}
-				});
+				};
+				if (e.mark != null) slot.addSecondIcon(e.mark);
+				grid.addItem(slot);
 			}
 		}
 
@@ -222,6 +238,8 @@ public class WndLabs extends WndTabbed {
 			hint.maxWidth((int) width);
 			hint.setPos(x, top);
 			top = hint.bottom() + GAP + 1;
+			lookBox.setRect(x, top, width, 16);
+			top = lookBox.bottom() + GAP;
 			grid.setRect(x, top, width, y + height - top);
 		}
 
