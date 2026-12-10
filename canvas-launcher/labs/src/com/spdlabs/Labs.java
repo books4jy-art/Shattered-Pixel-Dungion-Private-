@@ -33,6 +33,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.keys.Key;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
@@ -345,7 +346,8 @@ public class Labs {
 
 	/** A message in the game log, in the green the game uses for good news. */
 	static void say(String msg) {
-		if (msg != null && !msg.isEmpty()) GLog.p(msg);
+		if (msg != null && msg.startsWith("!")) GLog.w(msg.substring(1));
+		else if (msg != null && !msg.isEmpty()) GLog.p(msg);
 		GameScene.updateItemDisplays = true;
 	}
 
@@ -430,6 +432,12 @@ public class Labs {
 		Item item = (Item) Reflection.newInstance(e.cls);
 		if (item == null) return null;
 		if (giveLevel > 0 && item.isUpgradable()) item.upgrade(giveLevel);
+		//trinkets are upgraded with alchemy energy in the game, and only go up to +3
+		String capped = "";
+		if (giveLevel > 0 && item instanceof Trinket) {
+			item.upgrade(Math.min(giveLevel, TRINKET_MAX));
+			if (giveLevel > TRINKET_MAX) capped = " (trinkets only go up to +" + TRINKET_MAX + ")";
+		}
 		if (giveAmount > 1 && item.stackable) item.quantity(giveAmount);
 		item.identify();
 		String name = capital(item.name());
@@ -437,6 +445,8 @@ public class Labs {
 			giveKey((Key) item);
 			return "Added " + name + (item.quantity() > 1 ? " x" + item.quantity() : "") + " for this floor.";
 		}
+		if (item instanceof Trinket && item.level() > 0) name += " +" + item.level();
+		if (!capped.isEmpty()) name += capped;
 		if (item.collect()) return "Added " + name + ".";
 		Heap heap = Dungeon.level.drop(item, hero.pos);
 		if (heap != null && heap.sprite != null) heap.sprite.drop();
@@ -1073,6 +1083,27 @@ public class Labs {
 		if (h == null) return "Your hero isn't hungry.";
 		h.satisfy(Hunger.STARVING);
 		return "Hunger filled.";
+	}
+
+	/** The highest level the game's trinkets have (their effects are only defined up to it). */
+	static final int TRINKET_MAX = 3;
+
+	/** Upgrades every trinket the hero carries by one level, up to +3. */
+	static String upgradeTrinkets() {
+		int up = 0, maxed = 0;
+		for (Item i : Dungeon.hero.belongings) {
+			if (!(i instanceof Trinket)) continue;
+			if (i.level() >= TRINKET_MAX) {
+				maxed++;
+				continue;
+			}
+			i.upgrade();
+			up++;
+		}
+		if (up == 0 && maxed == 0) return "!You aren't carrying a trinket.";
+		if (up == 0) return "!Your trinkets are already at +" + TRINKET_MAX + ", the most they go.";
+		return "Upgraded " + up + (up == 1 ? " trinket" : " trinkets") + " by one level"
+				+ (maxed > 0 ? " (" + maxed + " already at +" + TRINKET_MAX + ")." : ".");
 	}
 
 	static String identifyAll() {

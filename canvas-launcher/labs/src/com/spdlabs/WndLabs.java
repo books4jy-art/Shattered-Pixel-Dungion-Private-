@@ -175,7 +175,7 @@ public class WndLabs extends WndTabbed {
 			add(lvlLabel); add(lvlValue); add(amtLabel); add(amtValue);
 			lvlMinus = step(-1, true); lvlPlus = step(1, true);
 			amtMinus = step(-1, false); amtPlus = step(1, false);
-			hint = text("Tap an item to put it in your backpack. The small symbol in a corner shows which potion, scroll, stone or ring it really is.", 6, GREY);
+			hint = text("Tap an item to put it in your backpack. The small symbol in a corner shows which potion, scroll, stone or ring it really is. Trinkets take an upgrade too, up to +3.", 6, GREY);
 			add(hint);
 			lookBox = toggle("Tap to see what it is first", lookFirst, on -> lookFirst = on);
 			add(lookBox);
@@ -492,6 +492,7 @@ public class WndLabs extends WndTabbed {
 					text("Resources", 8, Window.TITLE_COLOR),
 					amountButton("Add gold...", "Add gold", "1000", Labs::addGold),
 					amountButton("Add alchemy energy...", "Add alchemy energy", "100", Labs::addEnergy),
+					action("Upgrade trinkets (+1)", Labs::upgradeTrinkets),
 			};
 			for (Component c : rows) add(c);
 		}
@@ -500,7 +501,7 @@ public class WndLabs extends WndTabbed {
 		protected void layout() {
 			if (width >= 160) {
 				float half = (width - 4) / 2f;
-				column(x, half, y, rows[0], rows[1], rows[8], rows[9], rows[10]);
+				column(x, half, y, rows[0], rows[1], rows[8], rows[9], rows[10], rows[11]);
 				column(x + half + 4, half, y, rows[2], rows[3], rows[4], rows[5], rows[6], rows[7]);
 			} else {
 				column(x, width, y, rows);
